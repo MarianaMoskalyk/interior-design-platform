@@ -164,6 +164,7 @@ export default function ProjectsPage() {
 
   return (
     <AppShell
+      active="projects"
       isFirst={cards?.length === 0}
       creating={busy}
       onCreate={createEmpty}
@@ -295,6 +296,7 @@ export default function ProjectsPage() {
                   card={card}
                   list={list}
                   onOpen={() => navigate(path(card.id))}
+                  onEstimate={() => navigate(`/estimate/${encodeURIComponent(card.id)}`)}
                   onDuplicate={() => void duplicate(card)}
                   onRename={() => setDialog({ kind: "rename", card })}
                   onDelete={() => setDialog({ kind: "delete", card })}

@@ -53,6 +53,16 @@
   }
 }
 
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+}
+
 canvas {
   touch-action: none;
   outline: none;

@@ -6,6 +6,7 @@ import {
   EllipsisVertical,
   FolderOpen,
   Pencil,
+  ReceiptText,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -24,6 +25,7 @@ interface Props {
   card: ProjectCard;
   list: boolean;
   onOpen: () => void;
+  onEstimate: () => void;
   onDuplicate: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -33,6 +35,7 @@ export default function ProjectTile({
   card,
   list,
   onOpen,
+  onEstimate,
   onDuplicate,
   onRename,
   onDelete,
@@ -90,6 +93,7 @@ export default function ProjectTile({
         trigger={<EllipsisVertical size={18} />}
         items={[
           { label: "Відкрити", icon: <FolderOpen size={16} />, onSelect: onOpen },
+          { label: "Кошторис", icon: <ReceiptText size={16} />, disabled: damaged, onSelect: onEstimate },
           { label: "Дублювати", icon: <Copy size={16} />, disabled: damaged, onSelect: onDuplicate },
           { label: "Перейменувати", icon: <Pencil size={16} />, onSelect: onRename },
           { label: "Видалити", icon: <Trash2 size={16} />, danger: true, onSelect: onDelete },

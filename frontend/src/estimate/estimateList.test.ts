@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { emptyProject, parseProject } from "../api/projectData";
+import type { SavedScene } from "../api/projectData";
+import { TEMPLATES } from "../projects/templates";
+import { buildEstimate, fileName, toCsv, totalLabel } from "./estimateList";
+
+const scene = (id: string): SavedScene =>
+  parseProject(TEMPLATES.find((t) => t.id === id)!.build())!;
+
+describe("buildEstimate", () => {
+  it("рахує студію за цінами каталогу", () => {
+    const e = buildEstimate(scene("studio"));
+    expect(e.materials.map((m) => [m.surface, m.quantity, m.cost])).toEqual([
+      ["wall", 7, 2170],
+      ["ceiling", 4, 1140],
+      ["floor", 18, 15048],
+    ]);
+    expect(e.total).toBe(18358);
+    expect(totalLabel(e)).toBe("Разом");
+  });
+
+  it("об'єднує однакові предмети, але не різні за розміром", () => {
+    const s = scene("studio");
+    const chairs = (x: SavedScene) =>
+      buildEstimate(x).items.filter((i) => i.name === "Стілець");
+    expect(chairs(s)).toMatchObject([{ count: 4 }]);
+    const first = s.objects.findIndex((o) => o.name === "Стілець");
+    s.objects = s.objects.map((o, i) => (i === first ? { ...o, width: 60 } : o));
+    expect(chairs(s).map((c) => c.count).sort()).toEqual([1, 3]);
+  });
+
+  it("враховує власну ціну", () => {
+    const s = scene("studio");
+    s.surfaces.wall.customPrice = 100;
+    const wall = buildEstimate(s).materials[0];
+    expect(wall).toMatchObject({ price: 100, ownPrice: true, cost: 700 });
+  });
+
+  it("без матеріалів сума неповна", () => {
+    const e = buildEstimate(parseProject(emptyProject())!);
+    expect(e).toMatchObject({ total: 0, hasMissing: true, items: [] });
+    expect(e.openings).toMatchObject([{ count: 1, depth: null }]);
+    expect(totalLabel(e)).toBe("Разом, неповна сума");
+  });
+
+  it("матеріал без ціни робить суму неповною", () => {
+    const s = scene("studio");
+    s.surfaces.floor.materialId = "microcement";
+    const e = buildEstimate(s);
+    expect(e.hasUnknownCost).toBe(true);
+    expect(e.total).toBe(3310);
+  });
+});
+
+describe("toCsv", () => {
+  it("екранує назви й не дає виконати формулу", () => {
+    const s = scene("studio");
+    s.objects = [{ ...s.objects[0], name: '=A1;"x"' }];
+    const csv = toCsv("Дім; 1", buildEstimate(s));
+    expect(csv.startsWith("﻿Проєкт;\"Дім; 1\"\r\n")).toBe(true);
+    expect(csv).toContain(`"'=A1;""x""";`);
+    expect(csv).toContain("Стіни;Фарба для стін;60,39;66,43;7;л;310;2170");
+  });
+
+  it("назва файлу без заборонених символів", () => {
+    expect(fileName("Дім/кухня: 1?")).toBe("Кошторис Дім кухня  1.csv");
+  });
+});

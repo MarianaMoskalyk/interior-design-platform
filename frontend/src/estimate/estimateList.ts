@@ -1,0 +1,131 @@
+import type { SavedScene } from "../api/projectData";
+import { SURFACES, round2 } from "../calc/estimate";
+import type { Surface } from "../calc/estimate";
+import { SURFACE_LABELS, UNIT_LABELS } from "../editor/catalogData";
+import { estimateScene, findMaterial, priceOf } from "../editor/useEstimate";
+
+// Дані сторінки «Кошторис». Формули — у calc/estimate.ts.
+export interface MaterialRow {
+  surface: Surface;
+  /** null — матеріал не вибрано. */
+  material: string | null;
+  unit: string;
+  area: number;
+  areaWithReserve: number;
+  quantity: number | null;
+  price: number | null;
+  ownPrice: boolean;
+  cost: number | null;
+}
+
+export interface ItemRow {
+  name: string;
+  /** Сантиметри; для дверей і вікон depth — null. */
+  width: number;
+  depth: number | null;
+  height: number;
+  count: number;
+}
+
+export interface EstimateList {
+  materials: MaterialRow[];
+  items: ItemRow[];
+  openings: ItemRow[];
+  openingsArea: number;
+  total: number;
+  hasUnknownCost: boolean;
+  hasMissing: boolean;
+}
+
+/** Однакові предмети одного розміру — один рядок. */
+function group(rows: Omit<ItemRow, "count">[]): ItemRow[] {
+  const found = new Map<string, ItemRow>();
+  for (const r of rows) {
+    const key = JSON.stringify([r.name, r.width, r.depth, r.height]);
+    const old = found.get(key);
+    if (old) old.count++;
+    else found.set(key, { ...r, count: 1 });
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, "uk"));
+}
+
+export function buildEstimate(scene: SavedScene): EstimateList {
+  const estimate = estimateScene(scene);
+  const materials = SURFACES.map((surface): MaterialRow => {
+    const chosen = scene.surfaces[surface];
+    const m = findMaterial(chosen.materialId);
+    const e = estimate.surfaces[surface];
+    return {
+      surface,
+      material: m?.name ?? null,
+      unit: m ? UNIT_LABELS[m.unit] : "",
+      area: e.area,
+      areaWithReserve: e.areaWithReserve,
+      quantity: e.quantity,
+      price: m ? priceOf(chosen) : null,
+      ownPrice: m !== null && chosen.customPrice !== null,
+      cost: e.cost,
+    };
+  });
+  const size = (o: { name: string; width: number; height: number }) => ({
+    name: o.name,
+    width: round2(o.width),
+    height: round2(o.height),
+  });
+  return {
+    materials,
+    items: group(
+      scene.objects.map((o) => ({ ...size(o), depth: round2(o.depth) })),
+    ),
+    openings: group(scene.openings.map((o) => ({ ...size(o), depth: null }))),
+    openingsArea: estimate.openingsArea,
+    total: estimate.total,
+    hasUnknownCost: estimate.hasUnknownCost,
+    hasMissing: materials.some((m) => m.material === null),
+  };
+}
+
+export const totalLabel = (e: EstimateList) =>
+  e.hasUnknownCost || e.hasMissing ? "Разом, неповна сума" : "Разом";
+
+const number = (n: number | null) =>
+  n === null ? "" : String(n).replace(".", ",");
+
+function cell(text: string) {
+  // Назву на кшталт «=1+1» Excel не має виконати як формулу.
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return /[";\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+/** Таблиця для Excel: крапка з комою й десяткова кома. */
+export function toCsv(projectName: string, e: EstimateList): string {
+  const rows: string[][] = [
+    ["Проєкт", projectName],
+    [],
+    ["Поверхня", "Матеріал", "Площа, м²", "Площа із запасом, м²", "Кількість", "Одиниця", "Ціна, грн", "Вартість, грн"],
+    ...e.materials.map((m) => [
+      SURFACE_LABELS[m.surface],
+      m.material ?? "Не вибрано",
+      number(m.area),
+      number(m.areaWithReserve),
+      number(m.quantity),
+      m.unit,
+      number(m.price),
+      number(m.cost),
+    ]),
+    [totalLabel(e), "", "", "", "", "", "", number(e.total)],
+  ];
+  const all = [...e.items, ...e.openings];
+  if (all.length)
+    rows.push(
+      [],
+      ["Предмет", "Ширина, см", "Глибина, см", "Висота, см", "Кількість"],
+      ...all.map((i) => [i.name, number(i.width), number(i.depth), number(i.height), number(i.count)]),
+    );
+  // Мітка на початку потрібна Excel, щоб показати українські літери.
+  return "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
+}
+
+/** Назва файлу без символів, які забороняє Windows. */
+export const fileName = (projectName: string) =>
+  `Кошторис ${projectName.replace(/[\\/:*?"<>|]/g, " ").trim()}.csv`;

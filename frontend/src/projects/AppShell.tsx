@@ -17,9 +17,14 @@ import { logout, useAuth } from "../store/auth";
 import { Button, Logo } from "../ui";
 import { Menu } from "../ui/Menu";
 
+type Section = "projects" | "estimate";
+const SECTIONS: { id: Section; to: string; label: string; icon: LucideIcon }[] = [
+  { id: "projects", to: "/dashboard", label: "Проєкти", icon: Folder },
+  { id: "estimate", to: "/estimate", label: "Кошторис", icon: ReceiptText },
+];
+
 // Ці сторінки ще не зроблено: показуємо їх неактивними.
 const SOON: { label: string; short: string; icon: LucideIcon }[] = [
-  { label: "Кошторис", short: "Кошторис", icon: ReceiptText },
   { label: "AI-помічник", short: "AI", icon: Sparkles },
   { label: "Каталог", short: "Каталог", icon: LayoutGrid },
 ];
@@ -94,6 +99,7 @@ function AccountMenu({
 }
 
 interface Props {
+  active: Section;
   search: ReactNode;
   children: ReactNode;
   isFirst: boolean;
@@ -103,6 +109,7 @@ interface Props {
 }
 
 export default function AppShell({
+  active,
   search,
   children,
   isFirst,
@@ -124,19 +131,26 @@ export default function AppShell({
   );
 
   return (
-    <div className="h-full flex bg-surface text-ink font-sans">
-      <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-line p-4 overflow-y-auto">
+    <div className="h-full print:h-auto flex print:block bg-surface text-ink font-sans">
+      <aside className="hidden lg:flex print:hidden w-64 shrink-0 flex-col border-r border-line p-4 overflow-y-auto">
         <Link to="/" className="mb-6 px-2 pt-1 text-[17px] font-bold">
           <Logo size={28} />
         </Link>
         <nav aria-label="Розділи" className="space-y-1">
-          <Link
-            to="/dashboard"
-            aria-current="page"
-            className="h-11 px-3.5 flex items-center gap-3.5 rounded-control bg-accent-soft text-[14px] font-medium text-accent-strong"
-          >
-            <Folder size={19} /> Проєкти
-          </Link>
+          {SECTIONS.map(({ id, to, label, icon: Icon }) => (
+            <Link
+              key={id}
+              to={to}
+              aria-current={id === active ? "page" : undefined}
+              className={`h-11 px-3.5 flex items-center gap-3.5 rounded-control text-[14px] font-medium ${
+                id === active
+                  ? "bg-accent-soft text-accent-strong"
+                  : "text-ink-2 hover:bg-canvas"
+              }`}
+            >
+              <Icon size={19} /> {label}
+            </Link>
+          ))}
           {SOON.map((s) => (
             <SoonItem key={s.label} {...s} />
           ))}
@@ -154,8 +168,8 @@ export default function AppShell({
         </div>
       </aside>
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="shrink-0 px-4 lg:px-8 py-3 lg:h-[72px] flex flex-wrap lg:flex-nowrap items-center gap-3 border-b border-line">
+      <div className="flex-1 min-w-0 flex print:block flex-col">
+        <header className="shrink-0 px-4 lg:px-8 py-3 lg:h-[72px] flex print:hidden flex-wrap lg:flex-nowrap items-center gap-3 border-b border-line">
           <Link to="/" className="lg:hidden text-[16px] font-bold">
             <Logo />
           </Link>
@@ -179,22 +193,27 @@ export default function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 overflow-y-auto px-4 lg:px-8 py-5 lg:py-6">
-          <div className="lg:hidden mb-5">{create("w-full h-12")}</div>
+        <main className="flex-1 min-h-0 overflow-y-auto print:overflow-visible px-4 lg:px-8 py-5 lg:py-6">
+          <div className="lg:hidden print:hidden mb-5">{create("w-full h-12")}</div>
           {children}
         </main>
 
         <nav
           aria-label="Розділи"
-          className="lg:hidden shrink-0 grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)]"
+          className="lg:hidden print:hidden shrink-0 grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)]"
         >
-          <Link
-            to="/dashboard"
-            aria-current="page"
-            className="h-14 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-accent-strong"
-          >
-            <Folder size={20} /> Проєкти
-          </Link>
+          {SECTIONS.map(({ id, to, label, icon: Icon }) => (
+            <Link
+              key={id}
+              to={to}
+              aria-current={id === active ? "page" : undefined}
+              className={`h-14 flex flex-col items-center justify-center gap-0.5 text-[11px] ${
+                id === active ? "font-semibold text-accent-strong" : "text-ink-2"
+              }`}
+            >
+              <Icon size={20} /> {label}
+            </Link>
+          ))}
           {SOON.map(({ label, short, icon: Icon }) => (
             <button
               key={label}

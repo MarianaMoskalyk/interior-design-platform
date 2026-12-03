@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   CloudOff,
   Keyboard,
   Pencil,
+  ReceiptText,
   Redo2,
   Save,
   Share2,
-  ShoppingCart,
   Sparkles,
   Undo2,
 } from "lucide-react";
@@ -111,12 +111,14 @@ export default function TopBar({
   onHelp,
 }: Props) {
   const navigate = useNavigate();
-  const leave = async () => {
+  const { id = "" } = useParams();
+  const local = useSync((s) => s.save === "local");
+  const leave = async (to: string) => {
     if (
       (await saveBeforeLeave()) ||
       window.confirm("Не вдалося зберегти останні зміни. Вийти без них?")
     )
-      navigate("/dashboard");
+      navigate(to);
   };
   const canUndo = useRoomStore((s) => s.canUndo);
   const canRedo = useRoomStore((s) => s.canRedo);
@@ -128,7 +130,7 @@ export default function TopBar({
           title="До моїх проєктів"
           onClick={(e) => {
             e.preventDefault();
-            void leave();
+            void leave("/dashboard");
           }}
           className="shrink-0 flex items-center gap-2.5 text-[16px] font-bold"
         >
@@ -162,9 +164,14 @@ export default function TopBar({
           <Keyboard size={18} />
         </IconButton>
         <SaveButton />
-        <Button disabled title="Список покупок — скоро" aria-label="Список покупок">
-          <ShoppingCart size={16} />
-          <span className="hidden 2xl:inline">Список покупок</span>
+        <Button
+          disabled={local}
+          title={local ? "Без сервера кошторис недоступний" : "Кошторис"}
+          aria-label="Кошторис"
+          onClick={() => void leave(`/estimate/${encodeURIComponent(id)}`)}
+        >
+          <ReceiptText size={16} />
+          <span className="hidden 2xl:inline">Кошторис</span>
         </Button>
         <Button aria-pressed={aiOpen} onClick={onToggleAi}>
           <Sparkles size={16} className="text-accent" />
