@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, UserId } from '../auth/auth.guard.js';
-import { parseProjectInput, parseProjectName } from './project-input.js';
+import { parseProjectInput, parseProjectName, parseShare } from './project-input.js';
 import { ProjectsService } from './projects.service.js';
 
 @Controller('projects')
@@ -58,6 +58,20 @@ export class ProjectsController {
   @Post(':id/duplicate')
   duplicate(@UserId() userId: string, @Param('id') id: string) {
     return this.projects.duplicate(userId, id);
+  }
+
+  @Get(':id/share')
+  share(@UserId() userId: string, @Param('id') id: string) {
+    return this.projects.getShare(userId, id);
+  }
+
+  @Put(':id/share')
+  setShare(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.setShare(userId, id, parseShare(body));
   }
 
   @Delete(':id')

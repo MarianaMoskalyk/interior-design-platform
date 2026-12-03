@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Pencil,
   ReceiptText,
+  Share2,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -26,6 +27,7 @@ interface Props {
   list: boolean;
   onOpen: () => void;
   onEstimate: () => void;
+  onShare: () => void;
   onDuplicate: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -36,6 +38,7 @@ export default function ProjectTile({
   list,
   onOpen,
   onEstimate,
+  onShare,
   onDuplicate,
   onRename,
   onDelete,
@@ -94,6 +97,7 @@ export default function ProjectTile({
         items={[
           { label: "Відкрити", icon: <FolderOpen size={16} />, onSelect: onOpen },
           { label: "Кошторис", icon: <ReceiptText size={16} />, disabled: damaged, onSelect: onEstimate },
+          { label: "Поділитися", icon: <Share2 size={16} />, disabled: damaged, onSelect: onShare },
           { label: "Дублювати", icon: <Copy size={16} />, disabled: damaged, onSelect: onDuplicate },
           { label: "Перейменувати", icon: <Pencil size={16} />, onSelect: onRename },
           { label: "Видалити", icon: <Trash2 size={16} />, danger: true, onSelect: onDelete },

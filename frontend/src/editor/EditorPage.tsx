@@ -17,38 +17,13 @@ import IssuesBanner from "./IssuesBanner";
 import LeftPanel from "./LeftPanel";
 import Plan2D, { MiniPlan } from "./Plan2D";
 import PropertiesPanel from "./PropertiesPanel";
-import Room3DScene from "./Room3DScene";
+import SceneView from "./SceneView";
 import RoomSettingsModal from "./RoomSettingsModal";
 import ShortcutsModal from "./ShortcutsModal";
 import { useShortcuts } from "./shortcuts";
 import Toolbar from "./Toolbar";
 import TopBar from "./TopBar";
 import type { ViewMode } from "./TopBar";
-
-const hasWebGL = (() => {
-  try {
-    return Boolean(document.createElement("canvas").getContext("webgl2"));
-  } catch {
-    return false;
-  }
-})();
-
-function NoWebGL({ onPlan }: { onPlan: () => void }) {
-  return (
-    <div className="size-full grid place-items-center p-6 text-center">
-      <div>
-        <p className="mb-4 text-[14px]">
-          Цей пристрій або браузер не підтримує 3D (WebGL).
-          <br />
-          Скористайтеся 2D-планом.
-        </p>
-        <Button variant="primary" onClick={onPlan}>
-          Відкрити 2D-план
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 function Notice() {
   const notice = useRoomStore((s) => s.notice);
@@ -182,11 +157,7 @@ function Workspace() {
             <div
               className={`absolute inset-0 ${view === "3d" ? "" : "invisible"}`}
             >
-              {hasWebGL ? (
-                <Room3DScene />
-              ) : (
-                <NoWebGL onPlan={() => setView("2d")} />
-              )}
+              <SceneView onPlan={() => setView("2d")} />
             </div>
             {view === "2d" ? (
               <Plan2D />

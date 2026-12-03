@@ -156,3 +156,10 @@ export function parseProjectInput(body: unknown) {
 }
 
 export type ProjectInput = ReturnType<typeof parseProjectInput>;
+
+export function parseShare(body: unknown): boolean {
+  const on = (body as { is_shared?: unknown } | null)?.is_shared;
+  if (typeof on !== 'boolean')
+    throw new BadRequestException('Вкажіть is_shared: true або false');
+  return on;
+}

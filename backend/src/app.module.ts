@@ -9,6 +9,7 @@ import { AdminController } from './catalog/admin.controller.js';
 import { CatalogController } from './catalog/catalog.controller.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { SharedController } from './projects/shared.controller.js';
 import { ProjectsService } from './projects/projects.service.js';
 
 @Module({
@@ -33,6 +34,7 @@ import { ProjectsService } from './projects/projects.service.js';
     CatalogController,
     AdminController,
     ProjectsController,
+    SharedController,
     AdviceController,
   ],
   providers: [

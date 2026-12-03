@@ -200,6 +200,75 @@ describe('копія та перейменування', () => {
   });
 });
 
+describe('посилання для перегляду', () => {
+  const share = (id: string, is_shared: unknown) =>
+    http().put(`/api/projects/${id}/share`).send({ is_shared });
+
+  it('відкриває проєкт без входу й не показує зайвого', async () => {
+    const { id, updated_at } = await createProject();
+    const off = await http().get(`/api/projects/${id}/share`).expect(200);
+    expect(off.body).toEqual({ share_token: null });
+    const { body } = await share(id, true).expect(200);
+    expect(body.share_token).toMatch(/^[\w-]{32}$/);
+    const again = await share(id, true).expect(200);
+    expect(again.body).toEqual(body);
+
+    const view = await anonymous()
+      .get(`/api/shared/${body.share_token}`)
+      .expect(200);
+    expect(view.headers['cache-control']).toBe('no-store');
+    expect(view.body).toMatchObject(validProject());
+    for (const key of ['id', 'user_id', 'description', 'share_token'])
+      expect(view.body).not.toHaveProperty(key);
+    // Дата зміни проєкту лишається тією самою.
+    expect(view.body.updated_at).toBe(updated_at);
+    // Посилання не дає прав на зміну.
+    await anonymous().put(`/api/projects/${id}`).send(validProject()).expect(401);
+  });
+
+  it('після вимкнення не працює, а нове посилання інше', async () => {
+    const { id } = await createProject();
+    const first = (await share(id, true)).body.share_token;
+    const off = await share(id, false).expect(200);
+    expect(off.body).toEqual({ share_token: null });
+    await anonymous().get(`/api/shared/${first}`).expect(404);
+    const second = (await share(id, true)).body.share_token;
+    expect(second).not.toBe(first);
+    await anonymous().get(`/api/shared/${first}`).expect(404);
+    await anonymous().get(`/api/shared/${second}`).expect(200);
+  });
+
+  it('збереження не вимикає, а копія не має посилання', async () => {
+    const { id } = await createProject();
+    const token = (await share(id, true)).body.share_token;
+    const changed = { ...validProject(), name: 'Нова назва' };
+    await http().put(`/api/projects/${id}`).send(changed).expect(200);
+    const view = await anonymous().get(`/api/shared/${token}`).expect(200);
+    expect(view.body.name).toBe('Нова назва');
+    const copy = await http().post(`/api/projects/${id}/duplicate`).expect(201);
+    const state = await http().get(`/api/projects/${copy.body.id}/share`);
+    expect(state.body).toEqual({ share_token: null });
+    await http().delete(`/api/projects/${id}`).expect(204);
+    await anonymous().get(`/api/shared/${token}`).expect(404);
+  });
+
+  it('керує лише власник, дані перевіряються', async () => {
+    const { id } = await createProject();
+    const other = request.agent(app.getHttpServer());
+    await other
+      .post('/api/auth/register')
+      .send({ ...ME, email: 'other@example.com' })
+      .expect(201);
+    const url = `/api/projects/${id}/share`;
+    await other.get(url).expect(404);
+    await other.put(url).send({ is_shared: true }).expect(404);
+    await anonymous().put(url).send({ is_shared: true }).expect(401);
+    await share(id, 'так').expect(400);
+    await http().put(url).expect(400);
+    await anonymous().get('/api/shared/null').expect(404);
+  });
+});
+
 describe('AI-порадник', () => {
   const path = (id: string) => `/api/projects/${id}/ai-advice`;
 

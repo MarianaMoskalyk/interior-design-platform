@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
   Inject,
@@ -114,6 +115,44 @@ export class ProjectsService {
       include,
     });
     return toDto(row);
+  }
+
+  async getShare(user_id: string, id: string) {
+    const row = await this.prisma.project.findFirst({
+      where: { id, user_id },
+      select: { is_shared: true, share_token: true },
+    });
+    if (!row) throw new NotFoundException('Проєкт не знайдено');
+    return { share_token: row.is_shared ? row.share_token : null };
+  }
+
+  /** Після вимкнення старе посилання більше ніколи не запрацює. */
+  async setShare(user_id: string, id: string, on: boolean) {
+    const where = { id, user_id };
+    const row = await this.prisma.project.findFirst({ where });
+    if (!row) throw new NotFoundException('Проєкт не знайдено');
+    if (row.is_shared !== on || (on && !row.share_token))
+      await this.prisma.project.updateMany({
+        // Якщо хтось встиг увімкнути раніше, його посилання не замінюємо.
+        where: { ...where, is_shared: row.is_shared, share_token: row.share_token },
+        data: {
+          is_shared: on,
+          share_token: on ? randomBytes(24).toString('base64url') : null,
+          updated_at: row.updated_at, // сам проєкт не змінився
+        },
+      });
+    return this.getShare(user_id, id);
+  }
+
+  /** Лише те, що потрібно для перегляду: без id, власника й опису. */
+  async getShared(share_token: string) {
+    const row = await this.prisma.project.findFirst({
+      where: { share_token, is_shared: true },
+      include,
+    });
+    if (!row) throw new NotFoundException('Посилання не працює');
+    const { id: _id, description: _description, ...view } = toDto(row);
+    return view;
   }
 
   async remove(user_id: string, id: string) {

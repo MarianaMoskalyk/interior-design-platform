@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Surface } from "../calc/estimate";
 import { beginAction, endAction } from "../store/history";
+import { useSync } from "../store/projectSync";
 import { useRoomStore } from "../store/roomStore";
 import { surfaceTexture } from "../store/textures";
 import { findMaterial } from "./useEstimate";
@@ -521,6 +522,7 @@ export default function Room3DScene() {
   const selectedId = useRoomStore((s) => s.selectedId);
   const select = useRoomStore((s) => s.select);
   const severity = useSeverity();
+  const viewOnly = useSync((s) => s.viewOnly);
   const orbit = useRef<Orbit>(null);
   const gizmo = useRef<Gizmo>(null);
   const size = Math.max(room.length, room.width, room.height);
@@ -530,16 +532,16 @@ export default function Room3DScene() {
     Boolean((gizmo.current as unknown as { axis?: string | null })?.axis);
   const pick = useCallback(
     (id: string) => {
-      if (!onGizmo()) select(id);
+      if (!viewOnly && !onGizmo()) select(id);
     },
-    [select],
+    [select, viewOnly],
   );
 
   const addItem = useRoomStore((s) => s.addItem);
   const onDrop = (e: React.DragEvent) => {
     const item = droppedItem(e);
     const camera = orbit.current?.object;
-    if (!item || !camera) return;
+    if (viewOnly || !item || !camera) return;
     e.preventDefault();
     const ray = pointerRay(e, e.currentTarget, camera);
     if (item.category === "door" || item.category === "window") {
@@ -616,7 +618,7 @@ export default function Room3DScene() {
       <div
         role="group"
         aria-label="Камера"
-        className="absolute bottom-20 right-4 size-28 rounded-full bg-surface/95 border border-line shadow-lg grid grid-cols-3 grid-rows-3 place-items-center p-1"
+        className={`absolute ${viewOnly ? "bottom-3 right-3" : "bottom-20 right-4"} size-28 rounded-full bg-surface/95 border border-line shadow-lg grid grid-cols-3 grid-rows-3 place-items-center p-1`}
       >
         <IconButton className="col-start-2 size-8!" label="Камера вище" onClick={() => orbitBy(0, -0.2)}>
           <ChevronUp size={18} />

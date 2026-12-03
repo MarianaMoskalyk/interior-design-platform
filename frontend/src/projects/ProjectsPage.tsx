@@ -16,6 +16,7 @@ import type { ProjectDto, ProjectInput } from "../api/projectData";
 import { noteAuthError } from "../store/auth";
 import { loadCatalog } from "../store/catalog";
 import { Button, IconButton, Modal } from "../ui";
+import ShareDialog from "../share/ShareDialog";
 import AppShell from "./AppShell";
 import ProjectTile from "./ProjectTile";
 import RoomImage from "./RoomImage";
@@ -34,7 +35,7 @@ function savedView() {
   }
 }
 
-type Dialog = { kind: "rename" | "delete"; card: ProjectCard };
+type Dialog = { kind: "rename" | "delete" | "share"; card: ProjectCard };
 
 export default function ProjectsPage() {
   const navigate = useNavigate();
@@ -298,6 +299,7 @@ export default function ProjectsPage() {
                   onOpen={() => navigate(path(card.id))}
                   onEstimate={() => navigate(`/estimate/${encodeURIComponent(card.id)}`)}
                   onDuplicate={() => void duplicate(card)}
+                  onShare={() => setDialog({ kind: "share", card })}
                   onRename={() => setDialog({ kind: "rename", card })}
                   onDelete={() => setDialog({ kind: "delete", card })}
                 />
@@ -357,6 +359,12 @@ export default function ProjectsPage() {
           card={dialog.card}
           onClose={() => setDialog(null)}
           onSave={(name) => rename(dialog.card, name)}
+        />
+      )}
+      {dialog?.kind === "share" && (
+        <ShareDialog
+          projectId={dialog.card.id}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "delete" && (

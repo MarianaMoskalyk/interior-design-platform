@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useSync } from "../store/projectSync";
 import { useRoomStore } from "../store/roomStore";
 import type { RoomStore } from "../store/roomStore";
 import { findIssues } from "./validation";
@@ -43,13 +44,15 @@ export type Severity = Issue["severity"];
 /** Найсерйозніша проблема кожного елемента. */
 export function useSeverity(): Map<string, Severity> {
   const issues = useIssues();
+  const viewOnly = useSync((s) => s.viewOnly);
   return useMemo(() => {
     const map = new Map<string, Severity>();
+    if (viewOnly) return map; // під час перегляду не підсвічуємо
     for (const i of issues)
       for (const id of i.ids)
         if (map.get(id) !== "error") map.set(id, i.severity);
     return map;
-  }, [issues]);
+  }, [issues, viewOnly]);
 }
 
 export const SEVERITY_COLOR: Record<Severity, string> = {

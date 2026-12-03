@@ -15,6 +15,7 @@ import { redo, undo } from "../store/history";
 import { saveBeforeLeave, saveProject, useSync } from "../store/projectSync";
 import type { SaveStatus } from "../store/projectSync";
 import { useRoomStore } from "../store/roomStore";
+import ShareDialog from "../share/ShareDialog";
 import { Button, IconButton, Logo, Segmented } from "../ui";
 
 export type ViewMode = "2d" | "3d";
@@ -113,6 +114,7 @@ export default function TopBar({
   const navigate = useNavigate();
   const { id = "" } = useParams();
   const local = useSync((s) => s.save === "local");
+  const [sharing, setSharing] = useState(false);
   const leave = async (to: string) => {
     if (
       (await saveBeforeLeave()) ||
@@ -177,11 +179,23 @@ export default function TopBar({
           <Sparkles size={16} className="text-accent" />
           AI-порадник
         </Button>
-        <Button variant="primary" disabled title="Скоро">
+        <Button
+          variant="primary"
+          aria-label="Поділитися"
+          disabled={local}
+          title={local ? "Без сервера поділитися не можна" : "Поділитися"}
+          onClick={() => {
+            void saveProject(); // за посиланням видно збережену версію
+            setSharing(true);
+          }}
+        >
           <Share2 size={16} />
           <span className="hidden xl:inline">Поділитися</span>
         </Button>
       </div>
+      {sharing && (
+        <ShareDialog projectId={id} onClose={() => setSharing(false)} />
+      )}
     </header>
   );
 }

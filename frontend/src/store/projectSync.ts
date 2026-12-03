@@ -21,12 +21,15 @@ interface SyncState {
   load: LoadStatus;
   save: SaveStatus;
   error: string | null;
+  /** Перегляд за посиланням: змінювати й зберігати не можна. */
+  viewOnly: boolean;
 }
 
 export const useSync = create<SyncState>(() => ({
   load: "loading",
   save: "saved",
   error: null,
+  viewOnly: false,
 }));
 
 const AUTOSAVE_MS = 1500;
@@ -144,15 +147,22 @@ function show(next: SavedScene) {
   resetHistory();
 }
 
-export async function openProject(id: string) {
+export const openProject = (id: string) =>
+  open(`/projects/${encodeURIComponent(id)}`, id);
+
+export const openShared = (token: string) =>
+  open(`/shared/${encodeURIComponent(token)}`, null);
+
+/** id — куди зберігати; null — лише перегляд. */
+async function open(path: string, id: string | null) {
   const turn = ++opening;
   projectId = null;
   saved = null;
-  useSync.setState({ load: "loading", save: "saved", error: null });
+  useSync.setState({ load: "loading", save: "saved", error: null, viewOnly: id === null });
   // Якщо той самий проєкт ще зберігається, читаємо вже після цього.
   while (running) await running;
   const [project, catalogOk] = await Promise.all([
-    api<unknown>(`/projects/${encodeURIComponent(id)}`).catch(
+    api<unknown>(path).catch(
       (e: unknown) => e as ApiError,
     ),
     loadCatalog(),
@@ -178,7 +188,7 @@ export async function openProject(id: string) {
     return;
   }
   show(parsed);
-  saved = scene();
+  saved = id === null ? null : scene();
   projectId = id;
   useSync.setState({ load: "ready" });
   if (!catalogOk)
@@ -200,7 +210,7 @@ export function openLocal() {
     openings: initial.openings,
     surfaces: initial.surfaces,
   });
-  useSync.setState({ load: "ready", save: "local", error: null });
+  useSync.setState({ load: "ready", save: "local", error: null, viewOnly: false });
 }
 
 export function closeProject() {
@@ -222,6 +232,7 @@ export function closeProject() {
       if (running === request) running = null;
     });
   }
+  useSync.setState({ viewOnly: false });
   opening++;
   projectId = null;
   saved = null;
