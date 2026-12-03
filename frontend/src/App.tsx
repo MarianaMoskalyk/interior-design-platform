@@ -12,6 +12,7 @@ import { loadUser, useAuth } from "./store/auth";
 const AdminPage = lazy(() => import("./admin/AdminPage"));
 const CatalogPage = lazy(() => import("./catalog/CatalogPage"));
 const SharedPage = lazy(() => import("./share/SharedPage"));
+const HelpPage = lazy(() => import("./help/HelpPage"));
 const EditorPage = lazy(() => import("./editor/EditorPage"));
 
 function OldEditorRedirect() {
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="/catalog" element={<RequireAuth><CatalogPage /></RequireAuth>} />
           <Route path="/shared/:token" element={<SharedPage />} />
           <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+          <Route path="/help" element={<HelpPage />} />
           <Route path="/editor/:projectId?" element={<OldEditorRedirect />} />
           <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminPage /></RequireAdmin></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />

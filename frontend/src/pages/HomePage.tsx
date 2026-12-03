@@ -290,8 +290,11 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer className="max-w-[1200px] mx-auto px-4 sm:px-8 py-6 text-[13px] text-ink-2">
-        RoomPlan AI — дипломний проєкт. Розрахунки орієнтовні.
+      <footer className="max-w-[1200px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] text-ink-2">
+        <span>RoomPlan AI — дипломний проєкт. Розрахунки орієнтовні.</span>
+        <Link to="/help" className="text-accent-strong underline">
+          Довідка
+        </Link>
       </footer>
     </div>
   );

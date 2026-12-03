@@ -15,6 +15,14 @@ export default function ShortcutsModal({ onClose }: { onClose: () => void }) {
           </div>
         ))}
       </dl>
+      <a
+        href="#/help"
+        target="_blank"
+        rel="noopener"
+        className="mt-4 inline-block text-[13px] text-accent-strong underline"
+      >
+        Відкрити довідку в новій вкладці
+      </a>
     </Modal>
   );
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ChevronDown,
+  CircleHelp,
   Folder,
   LayoutGrid,
   LogOut,
@@ -94,6 +95,11 @@ function AccountMenu({
           onSelect: () => navigate("/settings"),
         },
         {
+          label: "Довідка",
+          icon: <CircleHelp size={16} />,
+          onSelect: () => navigate("/help"),
+        },
+        {
           label: "Вийти",
           icon: <LogOut size={16} />,
           onSelect: () => void logout().catch(onError),
@@ -161,6 +167,12 @@ export default function AppShell({
           ))}
         </nav>
         <div className="mt-auto pt-6">
+          <Link
+            to="/help"
+            className="h-11 px-3.5 flex items-center gap-3.5 rounded-control text-[14px] font-medium text-ink-2 hover:bg-canvas"
+          >
+            <CircleHelp size={19} /> Довідка
+          </Link>
           <Link
             to="/settings"
             aria-current={active === "settings" ? "page" : undefined}
