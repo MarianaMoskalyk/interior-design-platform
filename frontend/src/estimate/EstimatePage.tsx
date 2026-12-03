@@ -10,13 +10,13 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { ApiError, api } from "../api/client";
-import { emptyProject } from "../api/projectData";
 import type { ProjectDto } from "../api/projectData";
 import { SURFACE_LABELS } from "../editor/catalogData";
 import { num, num2, uah2 } from "../editor/format";
 import AppShell from "../projects/AppShell";
 import { toCard } from "../projects/projectList";
 import type { ProjectCard } from "../projects/projectList";
+import { useCreateProject } from "../projects/useCreateProject";
 import { noteAuthError } from "../store/auth";
 import { loadCatalog } from "../store/catalog";
 import { Button } from "../ui";
@@ -45,7 +45,6 @@ export default function EstimatePage() {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState(false);
 
   const showError = (e: unknown) => {
     noteAuthError(e);
@@ -63,18 +62,7 @@ export default function EstimatePage() {
     };
   }, [attempt]);
 
-  const create = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const dto = await api<ProjectDto>("/projects", "POST", emptyProject());
-      navigate(`/projects/${encodeURIComponent(dto.id)}`);
-    } catch (e) {
-      showError(e);
-      setBusy(false);
-    }
-  };
+  const { busy, create } = useCreateProject(showError);
 
   const cards = data?.cards;
   // Без номера в адресі показуємо проєкт, який змінювали останнім.
@@ -89,7 +77,7 @@ export default function EstimatePage() {
       active="estimate"
       isFirst={cards?.length === 0}
       creating={busy}
-      onCreate={() => void create()}
+      onCreate={create}
       onError={showError}
       search={
         !!cards?.length && (
@@ -154,7 +142,7 @@ export default function EstimatePage() {
           <p className="mt-1 mb-4 text-[13px] text-ink-2">
             Створіть проєкт, і тут з'явиться його кошторис.
           </p>
-          <Button variant="brand" disabled={busy} onClick={() => void create()} className="h-11 px-8">
+          <Button variant="brand" disabled={busy} onClick={create} className="h-11 px-8">
             <Plus size={18} /> Новий проєкт
           </Button>
         </section>

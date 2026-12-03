@@ -15,6 +15,16 @@ export type ObjectGroup =
   | "storage"
   | "decor";
 
+export const GROUPS: { value: ObjectGroup | "all"; label: string }[] = [
+  { value: "all", label: "Усі" },
+  { value: "sofas", label: "Дивани" },
+  { value: "chairs", label: "Крісла й стільці" },
+  { value: "tables", label: "Столи" },
+  { value: "beds", label: "Ліжка" },
+  { value: "storage", label: "Шафи" },
+  { value: "decor", label: "Декор" },
+];
+
 export interface CatalogItem {
   id: string;
   name: string;

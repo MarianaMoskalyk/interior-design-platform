@@ -17,21 +17,12 @@ import {
 import { useRoomStore } from "../store/roomStore";
 import { Button, Segmented } from "../ui";
 import { catalog } from "../store/catalog";
+import { GROUPS } from "./catalogData";
 import type { CatalogItem, ObjectGroup } from "./catalogData";
 import MaterialsTab from "./MaterialsTab";
 import { startItemDrag } from "./dnd";
 import { useThumbnails } from "./thumbnails";
 import { num } from "./format";
-
-const GROUPS: { value: ObjectGroup | "all"; label: string }[] = [
-  { value: "all", label: "Усі" },
-  { value: "sofas", label: "Дивани" },
-  { value: "chairs", label: "Крісла й стільці" },
-  { value: "tables", label: "Столи" },
-  { value: "beds", label: "Ліжка" },
-  { value: "storage", label: "Шафи" },
-  { value: "decor", label: "Декор" },
-];
 
 const GROUP_ICONS = {
   sofas: Sofa,

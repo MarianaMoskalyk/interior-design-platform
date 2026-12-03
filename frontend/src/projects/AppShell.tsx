@@ -17,16 +17,16 @@ import { logout, useAuth } from "../store/auth";
 import { Button, Logo } from "../ui";
 import { Menu } from "../ui/Menu";
 
-type Section = "projects" | "estimate";
+type Section = "projects" | "estimate" | "catalog";
 const SECTIONS: { id: Section; to: string; label: string; icon: LucideIcon }[] = [
   { id: "projects", to: "/dashboard", label: "Проєкти", icon: Folder },
   { id: "estimate", to: "/estimate", label: "Кошторис", icon: ReceiptText },
+  { id: "catalog", to: "/catalog", label: "Каталог", icon: LayoutGrid },
 ];
 
 // Ці сторінки ще не зроблено: показуємо їх неактивними.
 const SOON: { label: string; short: string; icon: LucideIcon }[] = [
   { label: "AI-помічник", short: "AI", icon: Sparkles },
-  { label: "Каталог", short: "Каталог", icon: LayoutGrid },
 ];
 
 function SoonItem({ label, icon: Icon }: { label: string; icon: LucideIcon }) {
