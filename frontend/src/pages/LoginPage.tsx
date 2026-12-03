@@ -1,72 +1,16 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { Eye, EyeOff } from "lucide-react";
 import { ApiError } from "../api/client";
 import { login, register, useAuth } from "../store/auth";
-import { Button, IconButton, Logo, Segmented } from "../ui";
+import { Button, Logo, Segmented } from "../ui";
+import AuthInput from "./AuthInput";
 import { PASSWORD_MAX, PASSWORD_MIN, validateAuth } from "./authValidation";
 import type { AuthErrors, AuthForm } from "./authValidation";
 
 type Mode = "login" | "register";
 
 const EMPTY: AuthForm = { name: "", email: "", password: "", repeat: "" };
-
-interface InputProps {
-  label: string;
-  type: "text" | "email" | "password";
-  autoComplete: string;
-  maxLength: number;
-  value: string;
-  error?: string;
-  hint?: string;
-  onChange: (value: string) => void;
-}
-
-function Input({ label, type, error, hint, onChange, ...rest }: InputProps) {
-  const id = useId();
-  const [shown, setShown] = useState(false);
-  const secret = type === "password";
-  const note = error ?? hint;
-  return (
-    <div>
-      <label htmlFor={id} className="block mb-1.5 text-[13px] font-medium">
-        {label}
-      </label>
-      <div
-        className={`h-11 flex items-center rounded-control border bg-surface focus-within:border-accent ${
-          error ? "border-danger" : "border-line"
-        }`}
-      >
-        <input
-          id={id}
-          {...rest}
-          type={secret && shown ? "text" : type}
-          aria-invalid={!!error}
-          aria-describedby={note ? `${id}-note` : undefined}
-          onChange={(e) => onChange(e.target.value)}
-          className="flex-1 min-w-0 h-full px-3 bg-transparent text-[14px] outline-none"
-        />
-        {secret && (
-          <IconButton
-            label={shown ? "Сховати пароль" : "Показати пароль"}
-            onClick={() => setShown((v) => !v)}
-          >
-            {shown ? <EyeOff size={17} /> : <Eye size={17} />}
-          </IconButton>
-        )}
-      </div>
-      {note && (
-        <p
-          id={`${id}-note`}
-          className={`mt-1 text-[12px] ${error ? "text-danger" : "text-ink-2"}`}
-        >
-          {note}
-        </p>
-      )}
-    </div>
-  );
-}
 
 export default function LoginPage() {
   const status = useAuth((s) => s.status);
@@ -149,7 +93,7 @@ export default function LoginPage() {
             className="space-y-4"
           >
             {isRegister && (
-              <Input
+              <AuthInput
                 label="Ім'я"
                 type="text"
                 autoComplete="name"
@@ -159,7 +103,7 @@ export default function LoginPage() {
                 onChange={set("name")}
               />
             )}
-            <Input
+            <AuthInput
               label="Електронна пошта"
               type="email"
               autoComplete="email"
@@ -168,7 +112,7 @@ export default function LoginPage() {
               error={errors.email}
               onChange={set("email")}
             />
-            <Input
+            <AuthInput
               label="Пароль"
               type="password"
               autoComplete={isRegister ? "new-password" : "current-password"}
@@ -181,7 +125,7 @@ export default function LoginPage() {
               onChange={set("password")}
             />
             {isRegister && (
-              <Input
+              <AuthInput
                 label="Повторіть пароль"
                 type="password"
                 autoComplete="new-password"

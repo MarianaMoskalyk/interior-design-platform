@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { validateAuth } from "./authValidation";
+import { validateAuth, validatePasswordChange } from "./authValidation";
 
 const ok = {
   name: "Оля",
@@ -25,4 +25,16 @@ it.each([
 it("вхід не перевіряє довжину пароля", () => {
   expect(validateAuth({ ...ok, password: "1" }, false)).toEqual({});
   expect(validateAuth({ ...ok, password: "" }, false).password).toBeTruthy();
+});
+
+it.each([
+  [[], {}],
+  [["current"], { current: "" }],
+  [["password"], { password: "мало", repeat: "мало" }],
+  [["repeat"], { repeat: "інший" }],
+])("зміна пароля: помилки %j", (fields, bad) => {
+  const form = { current: "x", password: "12345678", repeat: "12345678" };
+  expect(Object.keys(validatePasswordChange({ ...form, ...bad }))).toEqual(
+    fields,
+  );
 });

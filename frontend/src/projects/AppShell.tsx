@@ -17,7 +17,7 @@ import { logout, useAuth } from "../store/auth";
 import { Button, Logo } from "../ui";
 import { Menu } from "../ui/Menu";
 
-type Section = "projects" | "estimate" | "catalog";
+type Section = "projects" | "estimate" | "catalog" | "settings";
 const SECTIONS: { id: Section; to: string; label: string; icon: LucideIcon }[] = [
   { id: "projects", to: "/dashboard", label: "Проєкти", icon: Folder },
   { id: "estimate", to: "/estimate", label: "Кошторис", icon: ReceiptText },
@@ -89,6 +89,11 @@ function AccountMenu({
             ]
           : []),
         {
+          label: "Налаштування",
+          icon: <Settings size={16} />,
+          onSelect: () => navigate("/settings"),
+        },
+        {
           label: "Вийти",
           icon: <LogOut size={16} />,
           onSelect: () => void logout().catch(onError),
@@ -156,7 +161,17 @@ export default function AppShell({
           ))}
         </nav>
         <div className="mt-auto pt-6">
-          <SoonItem label="Налаштування" icon={Settings} />
+          <Link
+            to="/settings"
+            aria-current={active === "settings" ? "page" : undefined}
+            className={`h-11 px-3.5 flex items-center gap-3.5 rounded-control text-[14px] font-medium ${
+              active === "settings"
+                ? "bg-accent-soft text-accent-strong"
+                : "text-ink-2 hover:bg-canvas"
+            }`}
+          >
+            <Settings size={19} /> Налаштування
+          </Link>
           <div className="mt-3 p-4 rounded-panel border border-line bg-canvas">
             <p className="mb-3 text-[14px] leading-relaxed">
               {isFirst
@@ -173,9 +188,11 @@ export default function AppShell({
           <Link to="/" className="lg:hidden text-[16px] font-bold">
             <Logo />
           </Link>
-          <div className="order-last lg:order-none w-full lg:w-auto lg:flex-1 lg:max-w-[520px]">
-            {search}
-          </div>
+          {search && (
+            <div className="order-last lg:order-none w-full lg:w-auto lg:flex-1 lg:max-w-[520px]">
+              {search}
+            </div>
+          )}
           <div className="ml-auto flex items-center gap-3">
             <div className="hidden lg:block">{create("h-11 px-6")}</div>
             <AccountMenu

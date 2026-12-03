@@ -428,6 +428,87 @@ describe('вхід', () => {
   });
 });
 
+describe('налаштування', () => {
+  const agentLogin = async (password = ME.password) => {
+    const agent = request.agent(app.getHttpServer());
+    await agent.post('/api/auth/login').send({ ...ME, password }).expect(200);
+    return agent;
+  };
+  const NEW = 'new-test-pass-2';
+
+  it('змінює ім’я, але не пошту й не роль', async () => {
+    const { body } = await http()
+      .patch('/api/auth/me')
+      .send({ name: ' Ольга ', email: 'x@example.com', role: 'admin' })
+      .expect(200);
+    expect(body.user).toMatchObject({
+      name: 'Ольга',
+      email: ME.email,
+      role: 'user',
+    });
+    expect(body.user).not.toHaveProperty('password_hash');
+    await http().patch('/api/auth/me').send({ name: ' ' }).expect(400);
+  });
+
+  it('зміна пароля лишає цей сеанс і завершує інші', async () => {
+    const other = await agentLogin();
+    const res = await http()
+      .put('/api/auth/password')
+      .send({ current: ME.password, password: NEW })
+      .expect(200);
+    expect(res.body.user).not.toHaveProperty('password_hash');
+    await http().get('/api/projects').expect(200);
+    await other.get('/api/projects').expect(401);
+    await anonymous().post('/api/auth/login').send(ME).expect(401);
+    await agentLogin(NEW);
+  });
+
+  it('без правильного поточного пароля нічого не змінює', async () => {
+    const put = (body: object) => http().put('/api/auth/password').send(body);
+    await put({ current: 'wrong-pass', password: NEW }).expect(400);
+    await put({ password: NEW }).expect(400);
+    await put({ current: ME.password, password: 'мало' }).expect(400);
+    await http().delete('/api/auth/me').send({ current: 'nope' }).expect(400);
+    await http().delete('/api/auth/me').expect(400);
+    await http().get('/api/projects').expect(200);
+    await agentLogin();
+  });
+
+  it('обмежує підбір поточного пароля', async () => {
+    let status = 0;
+    for (let i = 0; i < 11; i++)
+      ({ status } = await http()
+        .delete('/api/auth/me')
+        .send({ current: 'nope' }));
+    expect(status).toBe(429);
+    expect(await prisma.user.count()).toBe(1);
+  });
+
+  it('видаляє лише свій акаунт разом із проєктами', async () => {
+    await createProject();
+    const other = request.agent(app.getHttpServer());
+    await other
+      .post('/api/auth/register')
+      .send({ ...ME, email: 'other@example.com' })
+      .expect(201);
+    await other.post('/api/projects').send(validProject()).expect(201);
+    await http()
+      .delete('/api/auth/me')
+      .send({ current: ME.password })
+      .expect(204);
+    await http().get('/api/projects').expect(401);
+    expect(await prisma.user.count()).toBe(1);
+    expect((await other.get('/api/projects')).body).toHaveLength(1);
+    expect(await prisma.project.count()).toBe(1);
+  });
+
+  it('закриті для гостей', async () => {
+    await anonymous().patch('/api/auth/me').send({ name: 'x' }).expect(401);
+    await anonymous().put('/api/auth/password').send({}).expect(401);
+    await anonymous().delete('/api/auth/me').send({}).expect(401);
+  });
+});
+
 describe('адміністратор', () => {
   const item = {
     name: 'Пуф',

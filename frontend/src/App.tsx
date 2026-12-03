@@ -5,6 +5,7 @@ import HomePage from "./pages/HomePage";
 import EstimatePage from "./estimate/EstimatePage";
 import ProjectsPage from "./projects/ProjectsPage";
 import LoginPage from "./pages/LoginPage";
+import SettingsPage from "./settings/SettingsPage";
 import { loadUser, useAuth } from "./store/auth";
 
 // Редактор тягне за собою Three.js, тому вантажимо його окремо.
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="/estimate/:id?" element={<RequireAuth><EstimatePage /></RequireAuth>} />
           <Route path="/catalog" element={<RequireAuth><CatalogPage /></RequireAuth>} />
           <Route path="/shared/:token" element={<SharedPage />} />
+          <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
           <Route path="/editor/:projectId?" element={<OldEditorRedirect />} />
           <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminPage /></RequireAdmin></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />

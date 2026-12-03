@@ -1,16 +1,26 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Inject,
+  Patch,
   Post,
+  Put,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { parseLogin, parseRegister } from './auth-input.js';
-import { COOKIE, sessionToken } from './auth.guard.js';
+import {
+  parseCurrent,
+  parseLogin,
+  parseName,
+  parsePasswordChange,
+  parseRegister,
+} from './auth-input.js';
+import { AuthGuard, COOKIE, UserId, sessionToken } from './auth.guard.js';
 import { AuthService, SESSION_MS } from './auth.service.js';
 import type { SessionUser } from './auth.service.js';
 
@@ -52,6 +62,36 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   logout(@Res({ passthrough: true }) res: Response) {
+    res.clearCookie(COOKIE, cookieOptions());
+  }
+
+  @Patch('me')
+  @UseGuards(AuthGuard)
+  async rename(@UserId() id: string, @Body() body: unknown) {
+    return { user: await this.auth.rename(id, parseName(body)) };
+  }
+
+  /** Інші пристрої вийдуть з акаунта, а цей отримує новий сеанс. */
+  @Put('password')
+  @UseGuards(AuthGuard)
+  async changePassword(
+    @UserId() id: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parsePasswordChange(body);
+    return this.start(res, await this.auth.changePassword(id, input));
+  }
+
+  @Delete('me')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  async remove(
+    @UserId() id: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.auth.remove(id, parseCurrent(body));
     res.clearCookie(COOKIE, cookieOptions());
   }
 

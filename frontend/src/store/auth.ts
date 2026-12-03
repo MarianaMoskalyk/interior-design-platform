@@ -41,6 +41,20 @@ export async function logout() {
   setUser(null);
 }
 
+export async function rename(name: string) {
+  setUser((await api<{ user: User }>("/auth/me", "PATCH", { name })).user);
+}
+
+export async function changePassword(current: string, password: string) {
+  const body = { current, password };
+  setUser((await api<{ user: User }>("/auth/password", "PUT", body)).user);
+}
+
+export async function deleteAccount(current: string) {
+  await api("/auth/me", "DELETE", { current });
+  setUser(null);
+}
+
 /** Сервер відповів, що сеанс минув: RequireAuth покаже сторінку входу. */
 export function noteAuthError(e: unknown) {
   if (e instanceof ApiError && e.kind === "unauthorized") setUser(null);

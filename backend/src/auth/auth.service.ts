@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   HttpException,
   Inject,
@@ -7,7 +9,11 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { parseLogin, parseRegister } from './auth-input.js';
+import type {
+  parseLogin,
+  parsePasswordChange,
+  parseRegister,
+} from './auth-input.js';
 import { hashPassword, verifyPassword } from './password.js';
 
 export const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -16,6 +22,10 @@ const FAIL_WINDOW_MS = 15 * 60 * 1000;
 const WRONG = 'Неправильна пошта або пароль';
 
 const select = { id: true, name: true, email: true, role: true } as const;
+
+/** Змінюється разом із паролем, тому старі сеанси перестають діяти. */
+const stamp = (password_hash: string) =>
+  createHash('sha256').update(password_hash).digest('hex').slice(0, 32);
 
 export interface SessionUser {
   id: string;
@@ -56,9 +66,7 @@ export class AuthService {
     email,
     password,
   }: ReturnType<typeof parseLogin>): Promise<SessionUser> {
-    this.checkLimit(email);
-    // Спробу записуємо до перевірки, щоб паралельні запити не обійшли межу.
-    this.fails.set(email, [...(this.fails.get(email) ?? []), Date.now()]);
+    this.countAttempt(email);
     const user = await this.prisma.user.findUnique({ where: { email } });
     const ok = await verifyPassword(
       password,
@@ -69,21 +77,76 @@ export class AuthService {
     return { id: user.id, name: user.name, email: user.email, role: user.role };
   }
 
-  token(user: SessionUser) {
-    return this.jwt.signAsync({ sub: user.id });
+  rename(id: string, name: string): Promise<SessionUser> {
+    return this.prisma.user.update({ where: { id }, data: { name }, select });
+  }
+
+  async changePassword(
+    id: string,
+    { current, password }: ReturnType<typeof parsePasswordChange>,
+  ): Promise<SessionUser> {
+    const confirmed = await this.confirm(id, current);
+    const password_hash = await hashPassword(password);
+    // Якщо пароль щойно змінили з іншого місця, підтвердження вже не дійсне.
+    const { count } = await this.prisma.user.updateMany({
+      where: { id, password_hash: confirmed },
+      data: { password_hash },
+    });
+    if (!count) throw new ConflictException('Пароль уже змінено. Увійдіть знову');
+    return this.prisma.user.findUniqueOrThrow({ where: { id }, select });
+  }
+
+  /** Разом з акаунтом база видаляє його проєкти. */
+  async remove(id: string, current: string) {
+    const confirmed = await this.confirm(id, current);
+    const { count } = await this.prisma.user.deleteMany({
+      where: { id, password_hash: confirmed },
+    });
+    if (!count) throw new ConflictException('Пароль уже змінено. Увійдіть знову');
+  }
+
+  /** Повертає підтверджений хеш. 400, а не 401: сеанс лишається дійсним. */
+  private async confirm(id: string, current: string) {
+    const key = `confirm:${id}`;
+    this.countAttempt(key);
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new UnauthorizedException('Увійдіть в акаунт');
+    if (!(await verifyPassword(current, user.password_hash)))
+      throw new BadRequestException('Неправильний поточний пароль');
+    this.fails.delete(key);
+    return user.password_hash;
+  }
+
+  async token(user: SessionUser) {
+    const { password_hash } = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+    });
+    return this.jwt.signAsync({ sub: user.id, stamp: stamp(password_hash) });
   }
 
   /** null — сеансу немає, він минув або користувача видалено. */
   async userByToken(token: string | undefined): Promise<SessionUser | null> {
     if (!token) return null;
-    let sub: unknown;
+    let data: { sub?: unknown; stamp?: unknown };
     try {
-      ({ sub } = await this.jwt.verifyAsync<{ sub: unknown }>(token));
+      data = await this.jwt.verifyAsync<typeof data>(token);
     } catch {
       return null;
     }
-    if (typeof sub !== 'string') return null;
-    return this.prisma.user.findUnique({ where: { id: sub }, select });
+    if (typeof data.sub !== 'string') return null;
+    const row = await this.prisma.user.findUnique({
+      where: { id: data.sub },
+      select: { ...select, password_hash: true },
+    });
+    if (!row || data.stamp !== stamp(row.password_hash)) return null;
+    const { password_hash: _hash, ...user } = row;
+    return user;
+  }
+
+  private countAttempt(key: string) {
+    this.checkLimit(key);
+    // Спробу записуємо до перевірки, щоб паралельні запити не обійшли межу.
+    this.fails.set(key, [...(this.fails.get(key) ?? []), Date.now()]);
   }
 
   private checkLimit(email: string) {
