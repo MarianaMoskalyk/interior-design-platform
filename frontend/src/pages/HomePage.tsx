@@ -1,239 +1,298 @@
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
+  ArrowRight,
   Box,
   Calculator,
-  Sparkles,
-  Cloud,
+  Save,
   ShieldCheck,
-  CheckCircle2,
-  Smartphone,
-  Globe,
-  ArrowRight,
-  ChevronDown,
+  Sparkles,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { parseProject } from "../api/projectData";
+import { SURFACES } from "../calc/estimate";
+import { SURFACE_LABELS, UNIT_LABELS } from "../editor/catalogData";
+import { num, num2, uah2 } from "../editor/format";
+import { estimateScene, findMaterial } from "../editor/useEstimate";
+import RoomImage from "../projects/RoomImage";
+import { TEMPLATES } from "../projects/templates";
+import { useAuth } from "../store/auth";
+import { loadCatalog } from "../store/catalog";
+import { Logo, Segmented } from "../ui";
 
-export default function HomePage() {
-  const navigate = useNavigate();
-  const openAuth = (registerMode: boolean) =>
-    navigate("/login", { state: { mode: registerMode ? "register" : "login" } });
+const DEMO = TEMPLATES.filter((t) => t.id !== "empty");
+
+const STEPS = [
+  {
+    title: "Задайте кімнату",
+    text: "Введіть довжину, ширину й висоту. Додайте двері та вікна.",
+  },
+  {
+    title: "Розставте меблі",
+    text: "Перетягуйте предмети на плані або в 3D. Редактор покаже, якщо щось заважає.",
+  },
+  {
+    title: "Отримайте кошторис",
+    text: "Виберіть матеріали. Площа, кількість і вартість рахуються одразу.",
+  },
+];
+
+const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
+  {
+    icon: Box,
+    title: "План і 3D разом",
+    text: "Працюйте у браузері й перемикайтеся між планом згори та 3D.",
+  },
+  {
+    icon: Calculator,
+    title: "Розрахунок матеріалів",
+    text: "Двері й вікна віднімаються від стін, а запас 10 % додається сам.",
+  },
+  {
+    icon: Sparkles,
+    title: "AI-порадник",
+    text: "Запитайте про стиль, кольори чи розстановку саме вашої кімнати.",
+  },
+  {
+    icon: Save,
+    title: "Збережені проєкти",
+    text: "Проєкти зберігаються у вашому акаунті, тож їх легко продовжити.",
+  },
+];
+
+const PRIMARY =
+  "inline-flex items-center justify-center gap-2.5 rounded-control bg-linear-to-r from-brand-from to-brand-to text-white font-semibold whitespace-nowrap transition hover:brightness-110";
+
+/** Приклад кімнати зі справжнім розрахунком. */
+function Demo() {
+  const [id, setId] = useState(DEMO[0].id);
+  // Спершу вбудовані ціни, а після відповіді сервера — актуальні.
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let active = true;
+    void loadCatalog().then((ok) => active && ok && setVersion(1));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const rooms = useMemo(
+    () =>
+      DEMO.map((t) => {
+        const scene = parseProject(t.build());
+        return { id: t.id, scene, estimate: scene && estimateScene(scene) };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [version],
+  );
+  const { scene, estimate } = rooms.find((r) => r.id === id)!;
 
   return (
-    <div className="h-screen max-h-screen overflow-hidden bg-white text-slate-800 font-sans">
-      {/* =====================================================
-          HEADER
-      ===================================================== */}
-      <header className="h-[67px] px-6 sm:px-10 lg:px-14 flex items-center justify-between  bg-white border-b border-slate-100 shrink-0">
-        {/* LOGO */}
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white shadow-sm">
-            <Box className="w-5 h-5" />
-          </div>
-
-          <div>
-            <div className="text-[17px] font-bold text-slate-900 leading-tight">
-              RoomPlan AI
-            </div>
-
-            <div className="text-[10px] text-slate-400 mt-0.5">
-              Проєктуй. Рахуй. Створи свій простір.
-            </div>
-          </div>
+    <section
+      aria-label="Приклад розрахунку"
+      className="rounded-panel border border-line bg-surface overflow-hidden"
+    >
+      <Segmented
+        label="Приклад кімнати"
+        value={id}
+        onChange={setId}
+        options={DEMO.map((t) => ({ value: t.id, label: t.title }))}
+        className="m-3"
+      />
+      <RoomImage
+        cacheKey={`home:${id}:${version}`}
+        scene={scene}
+        scale={2}
+        className="w-full aspect-[3/2]"
+      />
+      {scene && estimate && (
+        <div className="p-4" aria-live="polite">
+          <table className="w-full text-[13px] tabular-nums">
+            <thead className="sr-only">
+              <tr>
+                <th>Поверхня</th>
+                <th>Площа</th>
+                <th>Кількість</th>
+                <th>Вартість</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SURFACES.map((s) => {
+                const e = estimate.surfaces[s];
+                const m = findMaterial(scene.surfaces[s].materialId);
+                return (
+                  <tr key={s} className="border-b border-line">
+                    <th className="py-2 text-left font-medium">
+                      {SURFACE_LABELS[s]}
+                    </th>
+                    <td className="py-2 pl-2 text-right text-ink-2">
+                      {num2(e.area)} м²
+                    </td>
+                    <td className="py-2 pl-2 text-right text-ink-2">
+                      {m && e.quantity !== null
+                        ? `${num(e.quantity)} ${UNIT_LABELS[m.unit]}`
+                        : "—"}
+                    </td>
+                    <td className="py-2 pl-2 text-right">
+                      {e.cost === null ? "—" : uah2(e.cost)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="mt-3 flex items-baseline justify-between gap-2 font-semibold text-accent-strong">
+            <span className="text-[14px]">
+              {estimate.hasUnknownCost
+                ? "Разом, без невідомих цін"
+                : "Матеріали разом"}
+            </span>
+            <span className="text-[20px] tabular-nums whitespace-nowrap">
+              {uah2(estimate.total)}
+            </span>
+          </p>
+          <p className="mt-1 text-[12px] text-ink-2">
+            Орієнтовно: лише оздоблення, без меблів і робіт. Запас 10 %
+            враховано.
+          </p>
         </div>
+      )}
+    </section>
+  );
+}
 
-        {/* RIGHT SIDE */}
-        <div className="flex items-center gap-5">
-          {/* LANGUAGE */}
-          <button className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-600 hover:text-indigo-600 transition">
-            <Globe className="w-4 h-4 text-slate-700" />
-            <span>UA</span>
-            <ChevronDown className="w-3 h-3" />
-          </button>
+export default function HomePage() {
+  const status = useAuth((s) => s.status);
+  const isAdmin = useAuth((s) => s.user?.role === "admin");
+  const signedIn = status === "user";
 
-          <span className="hidden md:block text-[10px] text-slate-400">
-            Вже маєте акаунт?
-          </span>
+  const start = (className: string) =>
+    signedIn ? (
+      <Link to="/dashboard" className={`${PRIMARY} ${className}`}>
+        До моїх проєктів <ArrowRight size={18} />
+      </Link>
+    ) : (
+      <Link
+        to="/login"
+        state={{ mode: "register" }}
+        className={`${PRIMARY} ${className}`}
+      >
+        Створити проєкт <ArrowRight size={18} />
+      </Link>
+    );
 
-          <button
-            onClick={() => openAuth(false)}
-            className="px-4 py-2 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 text-[11px] font-semibold hover:bg-indigo-100 transition"
-          >
-            Увійти
-          </button>
+  return (
+    <div className="h-full overflow-y-auto bg-surface text-ink font-sans">
+      <header className="sticky top-0 z-10 border-b border-line bg-surface">
+        <div className="max-w-[1200px] mx-auto h-16 px-4 sm:px-8 flex items-center gap-2 sm:gap-3">
+          <Link to="/" className="mr-auto text-[16px] sm:text-[17px] font-bold">
+            <Logo />
+          </Link>
+          {signedIn ? (
+            <>
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  aria-label="Адмін-панель"
+                  className="h-10 px-3 flex items-center gap-2 rounded-control text-[14px] text-ink-2 hover:bg-canvas"
+                >
+                  <ShieldCheck size={18} />
+                  <span className="hidden sm:inline">Адмін-панель</span>
+                </Link>
+              )}
+              <Link
+                to="/dashboard"
+                className="h-10 px-4 flex items-center rounded-control border border-line text-[14px] font-medium hover:border-accent-line hover:bg-accent-soft"
+              >
+                Мої проєкти
+              </Link>
+            </>
+          ) : (
+            // Поки невідомо, чи є вхід, кнопку ховаємо, щоб вона не блимала.
+            <span className={status === "loading" ? "invisible" : "flex gap-2"}>
+              <Link
+                to="/login"
+                state={{ mode: "login" }}
+                className="h-10 px-4 flex items-center rounded-control border border-line text-[14px] font-medium hover:border-accent-line hover:bg-accent-soft"
+              >
+                Увійти
+              </Link>
+            </span>
+          )}
         </div>
       </header>
 
-      {/* =====================================================
-          MAIN
-      ===================================================== */}
-      <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* =====================================================
-            HERO
-        ===================================================== */}
-        <section className="relative flex-1 min-h-0 overflow-hidden">
-          {/* BACKGROUND IMAGE */}
-          <img
-            src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1600&q=85"
-            alt="3D дизайн інтер'єру"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-
-          {/* LIGHT OVERLAY */}
-          <div className="absolute inset-0 bg-gradient-to-r from-white via-white/95 via-[58%] to-white/10" />
-
-          {/* CONTENT */}
-          <div className="relative z-10 max-w-[1440px] w-full h-full mx-auto px-6 sm:px-10 lg:px-14 flex items-center">
-            <div className="w-full lg:w-[55%]">
-              {/* BADGE */}
-              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-600 text-[11px] font-semibold mb-5">
-                <Sparkles className="w-3.5 h-3.5" />
-
-                <span>Інноваційна платформа для дизайну та ремонту</span>
-              </div>
-
-              {/* TITLE */}
-              <h1 className="max-w-[620px] text-[36px] sm:text-[42px] lg:text-[48px] font-extrabold text-slate-900 leading-[1.12] tracking-tight">
-                Плануйте свій простір
-                <br />у 3D та отримуйте точний
-                <br />
-                кошторис
+      <main>
+        <section className="bg-canvas">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-10 lg:py-16 grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-14 items-center">
+            <div>
+              <h1 className="text-[34px] sm:text-[44px] lg:text-[50px] font-bold leading-[1.12] tracking-tight text-balance">
+                Спроєктуйте кімнату й дізнайтеся ціну ремонту
               </h1>
-
-              {/* DESCRIPTION */}
-              <p className="max-w-[530px] mt-5 text-[13px] sm:text-[16px] text-slate-500 leading-6">
-                Створюйте 3D-проєкти, розставляйте меблі, змінюйте текстури, а
-                ми порахуємо вартість ремонту, обсяги матеріалів та підкажемо
-                кращі дизайнерські рішення за допомогою AI.
+              <p className="mt-5 max-w-[480px] text-[16px] sm:text-[17px] leading-relaxed text-ink-2">
+                Розставте меблі у 3D, виберіть матеріали — і одразу побачите,
+                скільки їх купити та скільки це коштує.
               </p>
-
-              {/* BUTTON */}
-              <button
-                onClick={() => openAuth(true)}
-                className="mt-6 inline-flex items-center justify-center gap-3 px-7 py-3.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[13px] font-semibold shadow-lg shadow-indigo-200 transition"
-              >
-                Створити акаунт
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              {start("mt-7 h-12 px-6 text-[15px] w-full sm:w-auto")}
             </div>
-
-            {/* AI BADGE */}
-            <div className="absolute top-[95px] right-[12%] hidden xl:flex items-center gap-2 px-4 py-2.5 bg-white/90 backdrop-blur-md rounded-xl border border-white shadow-md text-[10px] font-medium text-slate-600">
-              <Sparkles className="w-4 h-4 text-indigo-600" />
-
-              <span>
-                AI-рекомендації
-                <br />
-                щодо дизайну
-              </span>
-            </div>
+            <Demo />
           </div>
         </section>
 
-        {/* =====================================================
-            FEATURES
-        ===================================================== */}
-        <section className="bg-white border-t border-slate-100 shrink-0">
-          <div className="max-w-[1280px] mx-auto px-6 sm:px-10 lg:px-14 py-4 xl:py-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-              {/* FEATURE 1 */}
-              <div className="px-5 lg:first:pl-0 py-3 lg:border-r border-slate-100">
-                <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
-                  <Box className="w-5 h-5" />
-                </div>
-
-                <h3 className="text-[18px] font-bold text-slate-900 leading-5 min-h-[40px]">
-                  3D-планування
-                  <br />
-                  онлайн
-                </h3>
-
-                <p className="text-[13px] text-slate-400 leading-4 mt-1.5 max-w-[190px]">
-                  Створюйте інтер'єр у браузері без встановлення програм.
+        <section className="max-w-[1200px] mx-auto px-4 sm:px-8 py-12 lg:py-16">
+          <h2 className="mb-8 text-[24px] sm:text-[28px] font-bold">
+            Як це працює
+          </h2>
+          <ol className="grid gap-8 md:grid-cols-3">
+            {STEPS.map((s, i) => (
+              <li key={s.title}>
+                <span
+                  aria-hidden
+                  className="mb-4 size-9 grid place-items-center rounded-full bg-accent-soft text-[15px] font-semibold text-accent-strong"
+                >
+                  {i + 1}
+                </span>
+                <h3 className="mb-1.5 text-[17px] font-semibold">{s.title}</h3>
+                <p className="text-[15px] leading-relaxed text-ink-2">
+                  {s.text}
                 </p>
-              </div>
-
-              {/* FEATURE 2 */}
-              <div className="px-5 py-3 lg:border-r border-slate-100">
-                <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
-                  <Calculator className="w-5 h-5" />
-                </div>
-
-                <h3 className="text-[18px] font-bold text-slate-900 leading-5 min-h-[40px]">
-                  Точний кошторис
-                  <br />і матеріали
-                </h3>
-
-                <p className="text-[13px] text-slate-400 leading-4 mt-1.5 max-w-[190px]">
-                  Автоматичний розрахунок з урахуванням прорізів і коефіцієнта
-                  підрізки.
-                </p>
-              </div>
-
-              {/* FEATURE 3 */}
-              <div className="px-5 py-3 lg:border-r border-slate-100">
-                <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-3">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-
-                <h3 className="text-[18px] font-bold text-slate-900 leading-5 min-h-[40px]">
-                  AI-консультант
-                </h3>
-
-                <p className="text-[13px] text-slate-400 leading-4 mt-1.5 max-w-[190px]">
-                  Отримуйте персоналізовані рекомендації щодо стилю, ергономіки
-                  та кольорів.
-                </p>
-              </div>
-
-              {/* FEATURE 4 */}
-              <div className="px-5 py-3 lg:pr-0">
-                <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
-                  <Cloud className="w-5 h-5" />
-                </div>
-
-                <h3 className="text-[18px] font-bold text-slate-900 leading-5 min-h-[40px]">
-                  Хмарне
-                  <br />
-                  збереження
-                </h3>
-
-                <p className="text-[13px] text-slate-400 leading-4 mt-1.5 max-w-[190px]">
-                  Ваш проєкт завжди з вами на будь-якому пристрої.
-                </p>
-              </div>
-            </div>
-          </div>
+              </li>
+            ))}
+          </ol>
         </section>
 
-        {/* =====================================================
-            FOOTER
-        ===================================================== */}
-        <footer className="border-t border-slate-100 bg-white shrink-0">
-          <div className="max-w-[1280px] mx-auto px-6 sm:px-10 lg:px-14 py-3">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex flex-wrap justify-center sm:justify-start items-center gap-5 text-[9px] text-slate-400">
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Ваші дані захищені
-                </span>
+        <section className="max-w-[1200px] mx-auto px-4 sm:px-8 pb-12 lg:pb-16">
+          <h2 className="mb-6 text-[24px] sm:text-[28px] font-bold">
+            Що є в редакторі
+          </h2>
+          <ul className="grid gap-x-12 md:grid-cols-2">
+            {FEATURES.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="py-5 flex gap-4 border-t border-line">
+                <Icon size={24} className="shrink-0 mt-0.5 text-accent" />
+                <div>
+                  <h3 className="mb-1 text-[16px] font-semibold">{title}</h3>
+                  <p className="text-[15px] leading-relaxed text-ink-2">
+                    {text}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Працюємо в хмарі
-                </span>
-
-                <span className="flex items-center gap-1.5">
-                  <Smartphone className="w-3.5 h-3.5" />
-                  Доступно з будь-якого пристрою
-                </span>
-              </div>
-
-              <div className="text-[9px] text-slate-400">
-                Краще планування — менше витрат — красивіший дім ♡
-              </div>
-            </div>
+        <section className="bg-accent-soft">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <h2 className="text-[22px] sm:text-[26px] font-bold">
+              Почніть із порожньої кімнати або готового шаблону
+            </h2>
+            {start("h-12 px-6 text-[15px] shrink-0")}
           </div>
-        </footer>
+        </section>
       </main>
+
+      <footer className="max-w-[1200px] mx-auto px-4 sm:px-8 py-6 text-[13px] text-ink-2">
+        RoomPlan AI — дипломний проєкт. Розрахунки орієнтовні.
+      </footer>
     </div>
   );
 }

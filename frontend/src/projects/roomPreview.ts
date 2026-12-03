@@ -22,8 +22,10 @@ function renderer() {
   return shared;
 }
 
-export function renderRoom(room: SavedScene): string {
+export function renderRoom(room: SavedScene, scale = 1): string {
+  // scale 2 — для великого зображення на головній.
   const gl = renderer();
+  gl.setPixelRatio(scale);
   const scene = new THREE.Scene();
   const owned: { dispose: () => void }[] = [];
   const own = <T extends { dispose: () => void }>(x: T) => {
