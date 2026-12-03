@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Maximize, Minus, Plus } from "lucide-react";
 import { beginAction, endAction } from "../store/history";
+import { modelOf } from "../store/catalog";
 import { useRoomStore } from "../store/roomStore";
 import { IconButton } from "../ui";
 import { num2 } from "./format";
@@ -27,7 +28,7 @@ interface View {
 const Symbol2D = memo(function Symbol2D({ o }: { o: SceneObject }) {
   const { width: w, depth: d } = o;
   const base = { vectorEffect: "non-scaling-stroke" as const };
-  switch (o.itemId) {
+  switch (modelOf(o.itemId)) {
     case "sofa":
     case "armchair": {
       const arm = Math.min(16, w * 0.16);
@@ -115,7 +116,7 @@ function RoomAndObjects({ onGrab }: { onGrab?: Grab }) {
   const W = room.width * 100;
   // Килими лежать під рештою об'єктів.
   const ordered = [...objects].sort(
-    (a, b) => Number(b.itemId === "rug") - Number(a.itemId === "rug"),
+    (a, b) => Number(modelOf(b.itemId) === "rug") - Number(modelOf(a.itemId) === "rug"),
   );
   return (
     <>

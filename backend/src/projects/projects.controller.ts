@@ -6,12 +6,13 @@ import {
   HttpCode,
   Inject,
   Param,
+  Patch,
   Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, UserId } from '../auth/auth.guard.js';
-import { parseProjectInput } from './project-input.js';
+import { parseProjectInput, parseProjectName } from './project-input.js';
 import { ProjectsService } from './projects.service.js';
 
 @Controller('projects')
@@ -43,6 +44,20 @@ export class ProjectsController {
     @Body() body: unknown,
   ) {
     return this.projects.save(userId, id, parseProjectInput(body));
+  }
+
+  @Patch(':id')
+  rename(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.rename(userId, id, parseProjectName(body));
+  }
+
+  @Post(':id/duplicate')
+  duplicate(@UserId() userId: string, @Param('id') id: string) {
+    return this.projects.duplicate(userId, id);
   }
 
   @Delete(':id')

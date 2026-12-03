@@ -25,11 +25,10 @@ export interface ProjectInput {
   }[];
 }
 
-export interface ProjectSummary {
+/** Проєкт, як його віддає API; сцену перевіряє parseProject. */
+export interface ProjectDto {
   id: string;
   name: string;
-  room_length: number;
-  room_width: number;
   updated_at: string;
 }
 

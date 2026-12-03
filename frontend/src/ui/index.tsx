@@ -1,13 +1,22 @@
 // Базові елементи дизайн-системи. Кольори — лише з токенів index.css.
 import { useEffect, useId, useRef } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { X } from "lucide-react";
+import { Box, X } from "lucide-react";
 
 const cx = (...parts: (string | false | undefined)[]) =>
   parts.filter(Boolean).join(" ");
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "outline";
+  variant?: "primary" | "outline" | "brand" | "danger";
+};
+
+const VARIANTS = {
+  primary: "bg-accent text-white enabled:hover:bg-accent-strong",
+  outline:
+    "bg-surface border border-line text-ink enabled:hover:border-accent-line enabled:hover:bg-accent-soft",
+  brand:
+    "bg-linear-to-r from-brand-from to-brand-to text-white enabled:hover:brightness-110",
+  danger: "bg-danger text-white enabled:hover:brightness-110",
 };
 
 export function Button({
@@ -21,9 +30,7 @@ export function Button({
       {...rest}
       className={cx(
         "h-9 px-3 inline-flex items-center justify-center gap-2 rounded-control text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-45 disabled:cursor-not-allowed",
-        variant === "primary"
-          ? "bg-accent text-white enabled:hover:bg-accent-strong"
-          : "bg-surface border border-line text-ink enabled:hover:border-accent-line enabled:hover:bg-accent-soft",
+        VARIANTS[variant],
         className,
       )}
     />
@@ -211,5 +218,14 @@ export function Modal({
         {children}
       </div>
     </dialog>
+  );
+}
+
+export function Logo({ size = 26 }: { size?: number }) {
+  return (
+    <span className="flex items-center gap-2.5 whitespace-nowrap">
+      <Box size={size} strokeWidth={2.2} className="shrink-0 text-accent" />
+      RoomPlan AI
+    </span>
   );
 }

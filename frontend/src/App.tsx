@@ -1,13 +1,13 @@
 import { Suspense, lazy, useEffect } from "react";
 import type { ReactNode } from "react";
-import { HashRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
+import { HashRouter, Link, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import HomePage from "./pages/HomePage";
-import DashboardPage from "./pages/DashboardPage";
-import AdminPage from "./pages/AdminPage";
+import ProjectsPage from "./projects/ProjectsPage";
 import LoginPage from "./pages/LoginPage";
 import { loadUser, useAuth } from "./store/auth";
 
 // Редактор тягне за собою Three.js, тому вантажимо його окремо.
+const AdminPage = lazy(() => import("./admin/AdminPage"));
 const EditorPage = lazy(() => import("./editor/EditorPage"));
 
 function OldEditorRedirect() {
@@ -26,6 +26,30 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return children;
 }
 
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const status = useAuth((s) => s.status);
+  const isAdmin = useAuth((s) => s.user?.role === "admin");
+  if (isAdmin) return children;
+  const offline = status === "offline";
+  return (
+    <main className="h-full grid place-items-center p-6 text-center">
+      <div>
+        <h1 className="mb-2 text-[18px] font-semibold">
+          {offline ? "Сервер недоступний" : "Немає доступу"}
+        </h1>
+        <p className="mb-4 text-[14px] text-ink-2">
+          {offline
+            ? "Оновіть сторінку трохи пізніше."
+            : "Ця сторінка лише для адміністратора."}
+        </p>
+        <Link to="/dashboard" className="text-accent-strong underline">
+          До моїх проєктів
+        </Link>
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
   useEffect(() => {
     void loadUser();
@@ -40,10 +64,10 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+          <Route path="/dashboard" element={<RequireAuth><ProjectsPage /></RequireAuth>} />
           <Route path="/projects/:id" element={<RequireAuth><EditorPage /></RequireAuth>} />
           <Route path="/editor/:projectId?" element={<OldEditorRedirect />} />
-          <Route path="/admin" element={<AdminPage />} />
+          <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminPage /></RequireAdmin></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

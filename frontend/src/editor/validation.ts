@@ -5,6 +5,7 @@ import {
   wallAnchor,
 } from "./geometry";
 import type { Opening, RoomDimensions, SceneObject } from "./geometry";
+import { modelOf } from "../store/catalog";
 
 // Пошук помилок планування. Чисті функції: без React і Three.js.
 
@@ -89,8 +90,8 @@ const TABLES = new Set(["dining-table", "coffee-table"]);
 
 /** Стілець, засунутий під стіл, — це нормально. */
 const mayOverlap = (a: SceneObject, b: SceneObject) =>
-  (CHAIRS.has(a.itemId) && TABLES.has(b.itemId)) ||
-  (CHAIRS.has(b.itemId) && TABLES.has(a.itemId));
+  (CHAIRS.has(modelOf(a.itemId)) && TABLES.has(modelOf(b.itemId))) ||
+  (CHAIRS.has(modelOf(b.itemId)) && TABLES.has(modelOf(a.itemId)));
 
 export function findIssues(
   room: RoomDimensions,

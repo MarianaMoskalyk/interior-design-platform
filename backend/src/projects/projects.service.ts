@@ -31,23 +31,14 @@ const toDto = (p: Row) => ({
 export class ProjectsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
+  // Сцена й матеріали потрібні сторінці проєктів для зображення та вартості.
   async list(user_id: string) {
     const rows = await this.prisma.project.findMany({
       where: { user_id },
       orderBy: { updated_at: 'desc' },
-      select: {
-        id: true,
-        name: true,
-        room_length: true,
-        room_width: true,
-        updated_at: true,
-      },
+      include,
     });
-    return rows.map((r) => ({
-      ...r,
-      room_length: Number(r.room_length),
-      room_width: Number(r.room_width),
-    }));
+    return rows.map(toDto);
   }
 
   // Чужий проєкт для користувача виглядає так само, як неіснуючий.
@@ -85,6 +76,44 @@ export class ProjectsService {
       const row = await tx.project.findUniqueOrThrow({ where: { id } });
       return { id: row.id, updated_at: row.updated_at };
     });
+  }
+
+  async rename(user_id: string, id: string, name: string) {
+    const { count } = await this.prisma.project.updateMany({
+      where: { id, user_id },
+      data: { name },
+    });
+    if (!count) throw new NotFoundException('Проєкт не знайдено');
+    return this.get(user_id, id);
+  }
+
+  async duplicate(user_id: string, id: string) {
+    const source = await this.prisma.project.findFirst({
+      where: { id, user_id },
+      include,
+    });
+    if (!source) throw new NotFoundException('Проєкт не знайдено');
+    const suffix = ' (копія)';
+    const row = await this.prisma.project.create({
+      data: {
+        user_id,
+        name: source.name.slice(0, 100 - suffix.length) + suffix,
+        description: source.description,
+        room_length: source.room_length,
+        room_width: source.room_width,
+        room_height: source.room_height,
+        scene_data: source.scene_data as Prisma.InputJsonValue,
+        materials: {
+          create: source.materials.map((m) => ({
+            material_id: m.material_id,
+            surface_type: m.surface_type,
+            custom_price: m.custom_price,
+          })),
+        },
+      },
+      include,
+    });
+    return toDto(row);
   }
 
   async remove(user_id: string, id: string) {

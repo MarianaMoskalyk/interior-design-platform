@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -153,6 +154,49 @@ describe('проєкти', () => {
     await http().post('/api/projects').send(big).expect(201);
     const huge = { ...validProject(), junk: 'a'.repeat(1_100_000) };
     await http().post('/api/projects').send(huge).expect(413);
+  });
+});
+
+describe('копія та перейменування', () => {
+  it('перейменовує, не чіпаючи сцену', async () => {
+    const { id } = await createProject();
+    const { body } = await http()
+      .patch(`/api/projects/${id}`)
+      .send({ name: ' Кухня ' })
+      .expect(200);
+    expect(body).toMatchObject({ ...validProject(), name: 'Кухня' });
+    await http().patch(`/api/projects/${id}`).send({ name: ' ' }).expect(400);
+  });
+
+  it('копія має ті самі дані й не залежить від оригіналу', async () => {
+    const { id } = await createProject();
+    await http()
+      .patch(`/api/projects/${id}`)
+      .send({ name: 'а'.repeat(100) })
+      .expect(200);
+    const { body } = await http()
+      .post(`/api/projects/${id}/duplicate`)
+      .expect(201);
+    expect(body.id).not.toBe(id);
+    expect(body.name).toHaveLength(100);
+    expect(body.name).toMatch(/ \(копія\)$/);
+    const { name: _n, ...rest } = validProject();
+    expect(body).toMatchObject(rest);
+    await http().delete(`/api/projects/${id}`).expect(204);
+    await http().get(`/api/projects/${body.id}`).expect(200);
+  });
+
+  it('недоступні для чужого проєкту', async () => {
+    const { id } = await createProject();
+    const other = request.agent(app.getHttpServer());
+    await other
+      .post('/api/auth/register')
+      .send({ ...ME, email: 'other@example.com' })
+      .expect(201);
+    await other.patch(`/api/projects/${id}`).send({ name: 'x' }).expect(404);
+    await other.post(`/api/projects/${id}/duplicate`).expect(404);
+    await anonymous().post(`/api/projects/${id}/duplicate`).expect(401);
+    await anonymous().patch(`/api/projects/${id}`).expect(401);
   });
 });
 
@@ -312,5 +356,112 @@ describe('вхід', () => {
       .expect(401);
     await prisma.user.deleteMany();
     await http().get('/api/projects').expect(401);
+  });
+});
+
+describe('адміністратор', () => {
+  const item = {
+    name: 'Пуф',
+    category: 'furniture',
+    width: 40,
+    depth: 40.5,
+    height: 45,
+    model_url: 'procedural://armchair',
+  };
+  const material = {
+    name: 'Фарба тестова',
+    surface_type: 'wall',
+    unit: 'liter',
+    coverage_per_unit: 8.5,
+    price_per_unit: 199.99,
+    texture_url: 'procedural://plain?colors=ffffff,aabbcc',
+  };
+  beforeEach(async () => {
+    await prisma.user.update({
+      where: { email: ME.email },
+      data: { role: 'admin' },
+    });
+  });
+  afterEach(async () => {
+    await prisma.project.deleteMany();
+    await prisma.catalogItem.deleteMany({ where: { name: item.name } });
+    await prisma.material.deleteMany({ where: { name: material.name } });
+  });
+  const find = async (path: string, id: string) =>
+    (await http().get(`/api/${path}`)).body.find((x: any) => x.id === id);
+
+  it.each([
+    ['catalog-items', item, { name: 'Пуф', width: 60 }],
+    ['materials', material, { price_per_unit: null }],
+  ])('%s: додає, змінює, видаляє', async (path, data, patch) => {
+    const { id } = (
+      await http().post(`/api/admin/${path}`).send(data).expect(201)
+    ).body;
+    expect(await find(path, id)).toMatchObject(data);
+    const next = { ...data, ...patch };
+    await http().put(`/api/admin/${path}/${id}`).send(next).expect(200);
+    expect(await find(path, id)).toMatchObject(next);
+    await http().delete(`/api/admin/${path}/${id}`).expect(204);
+    expect(await find(path, id)).toBeUndefined();
+    await http().delete(`/api/admin/${path}/${id}`).expect(404);
+    await http().put(`/api/admin/${path}/${id}`).send(data).expect(404);
+  });
+
+  it('не дає видалити матеріал, який є в проєкті', async () => {
+    const { id } = (
+      await http().post('/api/admin/materials').send(material).expect(201)
+    ).body;
+    const p = validProject();
+    p.materials = [{ surface_type: 'wall', material_id: id, custom_price: null }];
+    await http().post('/api/projects').send(p).expect(201);
+    await http().delete(`/api/admin/materials/${id}`).expect(409);
+    expect(await find('materials', id)).toBeDefined();
+  });
+
+  it('зберігає зв’язок із наявними проєктами', async () => {
+    await http()
+      .put('/api/admin/catalog-items/sofa')
+      .send({ ...item, category: 'door' })
+      .expect(400);
+    await http()
+      .put('/api/admin/materials/wall-paint')
+      .send({ ...material, surface_type: 'floor' })
+      .expect(400);
+  });
+
+  it.each([
+    ['catalog-items', item, { name: ' ' }],
+    ['catalog-items', item, { category: 'інше' }],
+    ['catalog-items', item, { width: 0 }],
+    ['catalog-items', item, { height: 1001 }],
+    ['catalog-items', item, { width: '40' }],
+    ['catalog-items', item, { category: 'door', width: 20 }],
+    ['catalog-items', item, { model_url: 'https://example.com/x' }],
+    ['materials', material, { name: 'а'.repeat(101) }],
+    ['materials', material, { unit: 'кг' }],
+    ['materials', material, { coverage_per_unit: 0 }],
+    ['materials', material, { price_per_unit: -1 }],
+    ['materials', material, { texture_url: 'procedural://tile?colors=red' }],
+  ])('%s: відхиляє %j', async (path, data, bad) => {
+    await http()
+      .post(`/api/admin/${path}`)
+      .send({ ...(data as object), ...(bad as object) })
+      .expect(400);
+  });
+
+  it('закрита для звичайних користувачів і гостей', async () => {
+    await prisma.user.updateMany({ data: { role: 'user' } });
+    for (const [path, data, id] of [
+      ['catalog-items', item, 'sofa'],
+      ['materials', material, 'laminate'],
+    ] as const) {
+      const url = `/api/admin/${path}`;
+      await http().post(url).send(data).expect(403);
+      await http().put(`${url}/${id}`).send(data).expect(403);
+      await http().delete(`${url}/${id}`).expect(403);
+      await anonymous().post(url).send(data).expect(401);
+      await anonymous().put(`${url}/${id}`).send(data).expect(401);
+      await anonymous().delete(`${url}/${id}`).expect(401);
+    }
   });
 });

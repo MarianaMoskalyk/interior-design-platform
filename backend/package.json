@@ -18,7 +18,8 @@
     "postinstall": "prisma generate",
     "db:up": "docker compose up -d --wait",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "admin": "tsx prisma/make-admin.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

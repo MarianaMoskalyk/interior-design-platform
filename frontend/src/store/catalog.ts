@@ -3,7 +3,7 @@ import { MATERIALS, OBJECTS, OPENINGS } from "../editor/catalogData";
 import type { CatalogItem, Material } from "../editor/catalogData";
 import type { Pattern } from "./textures";
 
-const PATTERNS: Pattern[] = [
+export const PATTERNS: Pattern[] = [
   "planks",
   "parquet",
   "tile",
@@ -24,6 +24,10 @@ export function parseTexture(url: string | null) {
   return { pattern, colors: colors.length ? colors : ["#cccccc"] };
 }
 
+/** procedural://sofa → sofa; інакше null. */
+export const parseModel = (url: string | null | undefined) =>
+  /^procedural:\/\/([\w-]+)$/.exec(url ?? "")?.[1] ?? null;
+
 type ApiMaterial = Omit<Material, "pattern" | "colors"> & {
   texture_url: string | null;
 };
@@ -39,6 +43,15 @@ export const catalog = {
   materials: MATERIALS,
 };
 
+/** Яку модель малювати. Порожній рядок — проста коробка. */
+export function modelOf(itemId: string): string {
+  const item = catalog.objects.find((o) => o.id === itemId);
+  // Вбудовані предмети й видалені з каталогу малюємо за їхнім id.
+  return item?.model_url === undefined
+    ? itemId
+    : (parseModel(item.model_url) ?? "");
+}
+
 /** Повертає false, якщо каталог недоступний і лишився попередній. */
 export async function loadCatalog(): Promise<boolean> {
   try {
@@ -49,7 +62,7 @@ export async function loadCatalog(): Promise<boolean> {
     const full = items.map((i) => ({
       ...i,
       group:
-        OBJECTS.find((o) => o.id === i.id)?.group ??
+        OBJECTS.find((o) => o.id === parseModel(i.model_url))?.group ??
         (i.category === "decor" ? ("decor" as const) : undefined),
     }));
     catalog.objects = full.filter((i) => !isOpening(i));

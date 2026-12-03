@@ -22,7 +22,7 @@ const OFFLINE = "Сервер недоступний";
 
 export async function api<T>(
   path: string,
-  method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" = "GET",
   body?: unknown,
   timeoutMs = TIMEOUT_MS,
 ): Promise<T> {

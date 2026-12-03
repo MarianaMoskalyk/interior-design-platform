@@ -5,6 +5,7 @@ import { AdviceService } from './ai/advice.service.js';
 import { GeminiClient } from './ai/gemini.client.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthService, SESSION_MS } from './auth/auth.service.js';
+import { AdminController } from './catalog/admin.controller.js';
 import { CatalogController } from './catalog/catalog.controller.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { ProjectsController } from './projects/projects.controller.js';
@@ -30,6 +31,7 @@ import { ProjectsService } from './projects/projects.service.js';
   controllers: [
     AuthController,
     CatalogController,
+    AdminController,
     ProjectsController,
     AdviceController,
   ],

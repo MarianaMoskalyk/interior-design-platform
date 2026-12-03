@@ -1,3 +1,4 @@
+import { modelOf } from "../store/catalog";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { isDoubleDoor } from "./geometry";
@@ -258,7 +259,8 @@ function cached(key: string, build: () => Part[]) {
 
 /** Габарити в сантиметрах; однакові моделі поділяють одну геометрію. */
 export function furnitureGeometry(itemId: string, width: number, depth: number, height: number) {
-  return cached(`${itemId}:${width}:${depth}:${height}`, () =>
-    (BUILDERS[itemId] ?? fallback)(width / 100, depth / 100, height / 100),
+  const model = modelOf(itemId);
+  return cached(`${model}:${width}:${depth}:${height}`, () =>
+    (BUILDERS[model] ?? fallback)(width / 100, depth / 100, height / 100),
   );
 }

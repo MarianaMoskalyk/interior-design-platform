@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { Eye, EyeOff, House } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { ApiError } from "../api/client";
 import { login, register, useAuth } from "../store/auth";
-import { Button, IconButton, Segmented } from "../ui";
+import { Button, IconButton, Logo, Segmented } from "../ui";
 import { PASSWORD_MAX, PASSWORD_MIN, validateAuth } from "./authValidation";
 import type { AuthErrors, AuthForm } from "./authValidation";
 
@@ -122,8 +122,7 @@ export default function LoginPage() {
           to="/"
           className="mb-6 flex items-center gap-2.5 text-[18px] font-bold"
         >
-          <House size={26} className="text-accent" />
-          RoomPlan AI
+          <Logo />
         </Link>
         <section className="w-full max-w-[400px] p-6 rounded-panel border border-line bg-surface">
           <h1 className="mb-4 text-[20px] font-semibold">

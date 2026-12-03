@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   UnauthorizedException,
@@ -30,6 +31,21 @@ export class AuthGuard implements CanActivate {
     const user = await this.auth.userByToken(sessionToken(req));
     if (!user) throw new UnauthorizedException('Увійдіть в акаунт');
     req.user = user;
+    return true;
+  }
+}
+
+@Injectable()
+export class AdminGuard extends AuthGuard {
+  constructor(@Inject(AuthService) auth: AuthService) {
+    super(auth);
+  }
+
+  override async canActivate(context: ExecutionContext) {
+    await super.canActivate(context);
+    const req = context.switchToHttp().getRequest<AuthedRequest>();
+    if (req.user?.role !== 'admin')
+      throw new ForbiddenException('Потрібні права адміністратора');
     return true;
   }
 }

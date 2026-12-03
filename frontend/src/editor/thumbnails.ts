@@ -48,19 +48,20 @@ function render(): Record<string, string> {
   return out;
 }
 
-export function useThumbnails() {
+/** source — поточний catalog.objects: після його зміни малюємо наново. */
+export function useThumbnails(source = catalog.objects) {
   const [thumbs, setThumbs] = useState(result ?? {});
   useEffect(() => {
-    if (result && renderedFor === catalog.objects) return;
+    if (result && renderedFor === source) return;
     // Даємо редактору спершу показатися.
     const timer = setTimeout(() => {
-      if (!result || renderedFor !== catalog.objects) {
+      if (!result || renderedFor !== source) {
         result = render();
-        renderedFor = catalog.objects;
+        renderedFor = source;
       }
       setThumbs(result);
     }, 100);
     return () => clearTimeout(timer);
-  }, []);
+  }, [source]);
   return thumbs;
 }

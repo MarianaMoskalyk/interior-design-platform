@@ -114,6 +114,9 @@ function noRepeats(values: string[], what: string) {
   if (new Set(values).size !== values.length) fail(`${what}: є повтори`);
 }
 
+export const parseProjectName = (body: unknown) =>
+  text(record(body, 'Проєкт').name, 'Назва проєкту', 100);
+
 export function parseProjectInput(body: unknown) {
   const b = record(body, 'Проєкт');
   const room_length = roomSize(b.room_length, 'Довжина кімнати');

@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   CloudOff,
-  House,
   Keyboard,
   Pencil,
   Redo2,
@@ -16,7 +15,7 @@ import { redo, undo } from "../store/history";
 import { saveBeforeLeave, saveProject, useSync } from "../store/projectSync";
 import type { SaveStatus } from "../store/projectSync";
 import { useRoomStore } from "../store/roomStore";
-import { Button, IconButton, Segmented } from "../ui";
+import { Button, IconButton, Logo, Segmented } from "../ui";
 
 export type ViewMode = "2d" | "3d";
 
@@ -133,8 +132,7 @@ export default function TopBar({
           }}
           className="shrink-0 flex items-center gap-2.5 text-[16px] font-bold"
         >
-          <House size={24} className="text-accent" />
-          RoomPlan AI
+          <Logo size={24} />
         </Link>
         <span className="h-6 w-px shrink-0 bg-line" />
         <ProjectName />

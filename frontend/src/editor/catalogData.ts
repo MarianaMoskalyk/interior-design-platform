@@ -24,6 +24,7 @@ export interface CatalogItem {
   width: number;
   depth: number;
   height: number;
+  model_url?: string | null;
 }
 
 export interface Material {
