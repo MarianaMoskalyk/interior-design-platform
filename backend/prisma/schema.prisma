@@ -1,0 +1,133 @@
+// Назви полів збігаються зі схемою бази даних у дипломній роботі.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  user
+  admin
+
+  @@map("role")
+}
+
+enum CatalogCategory {
+  furniture
+  door
+  window
+  decor
+
+  @@map("catalog_category")
+}
+
+enum SurfaceType {
+  floor
+  wall
+  ceiling
+
+  @@map("surface_type")
+}
+
+enum MaterialUnit {
+  m2
+  roll
+  liter
+  pack
+
+  @@map("material_unit")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  name          String
+  email         String    @unique
+  password_hash String
+  role          Role      @default(user)
+  created_at    DateTime  @default(now())
+  projects      Project[]
+
+  @@map("users")
+}
+
+model Project {
+  id            String            @id @default(uuid())
+  user_id       String
+  name          String            @db.VarChar(100)
+  description   String?
+  room_length   Decimal           @db.Decimal(5, 2)
+  room_width    Decimal           @db.Decimal(5, 2)
+  room_height   Decimal           @db.Decimal(5, 2)
+  scene_data    Json
+  thumbnail_url String?
+  is_shared     Boolean           @default(false)
+  share_token   String?           @unique
+  created_at    DateTime          @default(now())
+  updated_at    DateTime          @updatedAt
+  user          User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  materials     ProjectMaterial[]
+  ai_advice     AiAdvice[]
+
+  @@index([user_id])
+  @@map("projects")
+}
+
+model CatalogItem {
+  id         String          @id @default(uuid())
+  name       String
+  category   CatalogCategory
+  /// Габарити в сантиметрах
+  width      Decimal         @db.Decimal(6, 1)
+  depth      Decimal         @db.Decimal(6, 1)
+  height     Decimal         @db.Decimal(6, 1)
+  model_url  String?
+  icon_url   String?
+  created_at DateTime        @default(now())
+
+  @@map("catalog_items")
+}
+
+model Material {
+  id                String            @id @default(uuid())
+  name              String
+  surface_type      SurfaceType
+  unit              MaterialUnit
+  coverage_per_unit Decimal           @db.Decimal(10, 2)
+  /// null — ціну не задано
+  price_per_unit    Decimal?          @db.Decimal(10, 2)
+  texture_url       String?
+  created_at        DateTime          @default(now())
+  projects          ProjectMaterial[]
+
+  @@map("materials")
+}
+
+model ProjectMaterial {
+  id           String      @id @default(uuid())
+  project_id   String
+  material_id  String
+  surface_type SurfaceType
+  custom_price Decimal?    @db.Decimal(10, 2)
+  project      Project     @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  material     Material    @relation(fields: [material_id], references: [id], onDelete: Restrict)
+
+  @@unique([project_id, surface_type])
+  @@map("project_materials")
+}
+
+model AiAdvice {
+  id         String   @id @default(uuid())
+  project_id String
+  prompt     String
+  response   String
+  created_at DateTime @default(now())
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+
+  @@index([project_id])
+  @@map("ai_advice")
+}

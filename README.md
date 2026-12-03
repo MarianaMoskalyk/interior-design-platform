@@ -52,8 +52,8 @@
 
 ### Testing
 
-* Jest
-* Playwright
+* Vitest
+* Supertest
 
 ### DevOps
 
@@ -72,7 +72,26 @@ interior-design-platform/
 
 ## Встановлення та запуск
 
-### Frontend
+Потрібні Node.js 22 і Docker Desktop (має бути увімкнений).
+
+### 1. Сервер і база даних (перший запуск)
+
+```bash
+cd backend
+cp .env.example .env
+# впишіть у .env JWT_SECRET (команда для нього є у файлі)
+npm install
+npm run db:up
+npm run db:migrate
+npm run db:seed
+npm run start:dev
+```
+
+Далі достатньо `npm run db:up` і `npm run start:dev`. Сервер працює на http://localhost:3000/api.
+
+Для AI-порадника додайте у `backend/.env` рядок `GEMINI_API_KEY=ваш_ключ` і перезапустіть сервер. Без ключа редактор працює, а порадник повідомляє, що його не налаштовано.
+
+### 2. Клієнт (в іншому терміналі)
 
 ```bash
 cd frontend
@@ -80,13 +99,11 @@ npm install
 npm run dev
 ```
 
-### Backend
+Відкрийте http://localhost:5173/interior-design-platform/#/dashboard
 
-```bash
-cd backend
-npm install
-npm run start:dev
-```
+### Тести
+
+`npm test` у папках `frontend` і `backend`. Для тестів сервера потрібна запущена база; вони використовують окрему базу `roomplan_test`.
 
 ## Статус проєкту
 

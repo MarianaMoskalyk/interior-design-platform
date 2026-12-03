@@ -1,0 +1,182 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  CloudOff,
+  House,
+  Keyboard,
+  Pencil,
+  Redo2,
+  Save,
+  Share2,
+  ShoppingCart,
+  Sparkles,
+  Undo2,
+} from "lucide-react";
+import { redo, undo } from "../store/history";
+import { saveBeforeLeave, saveProject, useSync } from "../store/projectSync";
+import type { SaveStatus } from "../store/projectSync";
+import { useRoomStore } from "../store/roomStore";
+import { Button, IconButton, Segmented } from "../ui";
+
+export type ViewMode = "2d" | "3d";
+
+function ProjectName() {
+  const name = useRoomStore((s) => s.projectName);
+  const setName = useRoomStore((s) => s.setProjectName);
+  const [draft, setDraft] = useState<string | null>(null);
+
+  if (draft === null)
+    return (
+      <button
+        type="button"
+        onClick={() => setDraft(name)}
+        title="Перейменувати проєкт"
+        className="min-w-0 flex items-center gap-2 text-[15px] font-semibold hover:text-accent-strong"
+      >
+        <span className="truncate">{name}</span>
+        <Pencil size={14} className="shrink-0 text-ink-3" />
+      </button>
+    );
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    if (trimmed) setName(trimmed);
+    setDraft(null);
+  };
+  return (
+    <input
+      autoFocus
+      aria-label="Назва проєкту"
+      maxLength={100}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={(e) => e.target.select()}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+        if (e.key === "Escape") setDraft(null);
+      }}
+      className="h-9 w-44 px-2 rounded-control border border-accent text-[15px] font-semibold outline-none"
+    />
+  );
+}
+
+const SAVE_TEXT: Record<SaveStatus, string> = {
+  saved: "Збережено",
+  dirty: "Є незбережені зміни",
+  saving: "Зберігаємо…",
+  error: "Не збережено",
+  local: "Без збереження",
+};
+
+function SaveButton() {
+  const status = useSync((s) => s.save);
+  const error = useSync((s) => s.error);
+  const failed = status === "error";
+  return (
+    <>
+      <span
+        role="status"
+        title={error ?? undefined}
+        className={`text-[12px] whitespace-nowrap ${failed ? "text-danger font-medium" : "text-ink-2"}`}
+      >
+        {SAVE_TEXT[status]}
+        {failed && error && <span className="sr-only">: {error}</span>}
+      </span>
+      <Button
+        aria-label="Зберегти"
+        title={failed && error ? `${error}. Спробувати ще` : "Зберегти (Ctrl+S)"}
+        disabled={status !== "dirty" && !failed}
+        onClick={() => void saveProject()}
+      >
+        {status === "local" ? <CloudOff size={16} /> : <Save size={16} />}
+        <span className="hidden 2xl:inline">Зберегти</span>
+      </Button>
+    </>
+  );
+}
+
+interface Props {
+  view: ViewMode;
+  onView: (view: ViewMode) => void;
+  aiOpen: boolean;
+  onToggleAi: () => void;
+  onHelp: () => void;
+}
+
+export default function TopBar({
+  view,
+  onView,
+  aiOpen,
+  onToggleAi,
+  onHelp,
+}: Props) {
+  const navigate = useNavigate();
+  const leave = async () => {
+    if (
+      (await saveBeforeLeave()) ||
+      window.confirm("Не вдалося зберегти останні зміни. Вийти без них?")
+    )
+      navigate("/dashboard");
+  };
+  const canUndo = useRoomStore((s) => s.canUndo);
+  const canRedo = useRoomStore((s) => s.canRedo);
+  return (
+    <header className="h-16 shrink-0 px-4 grid grid-cols-[1fr_auto_1fr] items-center gap-4 bg-surface border-b border-line">
+      <div className="min-w-0 flex items-center gap-4">
+        <Link
+          to="/dashboard"
+          title="До моїх проєктів"
+          onClick={(e) => {
+            e.preventDefault();
+            void leave();
+          }}
+          className="shrink-0 flex items-center gap-2.5 text-[16px] font-bold"
+        >
+          <House size={24} className="text-accent" />
+          RoomPlan AI
+        </Link>
+        <span className="h-6 w-px shrink-0 bg-line" />
+        <ProjectName />
+      </div>
+
+      <div className="flex items-center gap-2">
+        <IconButton label="Скасувати (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
+          <Undo2 size={18} />
+        </IconButton>
+        <IconButton label="Повторити (Ctrl+Y)" disabled={!canRedo} onClick={redo}>
+          <Redo2 size={18} />
+        </IconButton>
+        <Segmented
+          label="Режим перегляду"
+          value={view}
+          onChange={onView}
+          className="w-28"
+          options={[
+            { value: "2d", label: "2D" },
+            { value: "3d", label: "3D" },
+          ]}
+        />
+      </div>
+
+      <div className="flex items-center justify-end gap-2">
+        <IconButton label="Гарячі клавіші (?)" onClick={onHelp}>
+          <Keyboard size={18} />
+        </IconButton>
+        <SaveButton />
+        <Button disabled title="Список покупок — скоро" aria-label="Список покупок">
+          <ShoppingCart size={16} />
+          <span className="hidden 2xl:inline">Список покупок</span>
+        </Button>
+        <Button aria-pressed={aiOpen} onClick={onToggleAi}>
+          <Sparkles size={16} className="text-accent" />
+          AI-порадник
+        </Button>
+        <Button variant="primary" disabled title="Скоро">
+          <Share2 size={16} />
+          <span className="hidden xl:inline">Поділитися</span>
+        </Button>
+      </div>
+    </header>
+  );
+}

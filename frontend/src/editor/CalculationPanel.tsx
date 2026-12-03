@@ -1,0 +1,145 @@
+import { Calculator, Layers } from "lucide-react";
+import { SURFACES } from "../calc/estimate";
+import { useRoomStore } from "../store/roomStore";
+import { swatchUrl } from "../store/textures";
+import { Button, Panel } from "../ui";
+import { NumberField } from "../ui/NumberField";
+import { SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
+import { num, num2, uah2 } from "./format";
+import { findMaterial, priceOf, useEstimate } from "./useEstimate";
+
+export default function CalculationPanel() {
+  const estimate = useEstimate();
+  const surfaces = useRoomStore((s) => s.surfaces);
+  const setPrice = useRoomStore((s) => s.setCustomPrice);
+  const openMaterials = useRoomStore((s) => s.openMaterials);
+
+  return (
+    <>
+      <Panel title="Розрахунок наживо" icon={<Calculator size={18} />}>
+        <table className="w-full text-[12px] tabular-nums">
+          <thead>
+            <tr className="text-left text-ink-2 align-bottom">
+              <th className="pb-2 font-medium">
+                Поверхня
+                <br />
+                м²
+              </th>
+              <th className="pb-2 pl-1 font-medium text-right">Площа</th>
+              <th className="pb-2 pl-1 font-medium text-right">
+                Запас
+                <br />
+                +10&nbsp;%
+              </th>
+              <th className="pb-2 pl-1 font-medium text-right">К-сть</th>
+              <th className="pb-2 pl-1 font-medium text-right">
+                Вартість,
+                <br />
+                грн
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {SURFACES.map((s) => {
+              const e = estimate.surfaces[s];
+              const m = findMaterial(surfaces[s].materialId);
+              return (
+                <tr key={s} className="border-t border-line">
+                  <th className="py-2 text-left font-medium">
+                    {SURFACE_LABELS[s]}
+                  </th>
+                  <td className="py-2 pl-1 text-right">{num2(e.area)}</td>
+                  <td className="py-2 pl-1 text-right">{num2(e.reserve)}</td>
+                  <td className="py-2 pl-1 text-right whitespace-nowrap">
+                    {m && e.quantity !== null
+                      ? `${num(e.quantity)} ${UNIT_LABELS[m.unit]}`
+                      : "—"}
+                  </td>
+                  <td className="py-2 pl-1 text-right">
+                    {e.cost !== null ? (
+                      num2(e.cost)
+                    ) : m ? (
+                      <span title="Ціну не задано">не визна&shy;чено</span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="mt-1 text-[12px] text-ink-2 tabular-nums">
+          Від площі стін віднято двері та вікна: {num2(estimate.openingsArea)} м²
+        </p>
+        <div className="mt-2 px-3 min-h-11 py-1.5 flex items-center justify-between gap-2 rounded-control bg-accent-soft text-accent-strong font-semibold">
+          <span className="text-[13px]">
+            {estimate.hasUnknownCost ? "Разом, без невідомих цін" : "Разом"}
+          </span>
+          <span className="text-[16px] tabular-nums whitespace-nowrap">
+            {uah2(estimate.total)}
+          </span>
+        </div>
+      </Panel>
+
+      <Panel title="Матеріали" icon={<Layers size={18} />}>
+        <ul className="space-y-4">
+          {SURFACES.map((s) => {
+            const e = estimate.surfaces[s];
+            const m = findMaterial(surfaces[s].materialId);
+            if (!m)
+              return (
+                <li key={s} className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] text-ink-2">
+                    {SURFACE_LABELS[s]}: немає матеріалу
+                  </span>
+                  <Button onClick={() => openMaterials(s)}>Вибрати</Button>
+                </li>
+              );
+            return (
+              <li key={s}>
+                <div className="flex items-center gap-3">
+                  <img
+                    src={swatchUrl(m.pattern, surfaces[s].color)}
+                    alt=""
+                    className="size-10 shrink-0 rounded-lg border border-line object-cover"
+                  />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[13px] font-medium">
+                      {m.name}
+                    </span>
+                    <span className="block text-[12px] text-ink-2">
+                      {SURFACE_LABELS[s]}
+                    </span>
+                  </span>
+                  <span className="text-right tabular-nums">
+                    <span className="block text-[13px] whitespace-nowrap">
+                      {num2(e.areaWithReserve)} м²
+                    </span>
+                    <span className="block text-[12px] text-accent-strong">
+                      з +10&nbsp;%
+                    </span>
+                  </span>
+                </div>
+                <div className="mt-2">
+                  <NumberField
+                    label="Ваша ціна за одиницю"
+                    unit={`грн / ${UNIT_LABELS[m.unit]}`}
+                    value={priceOf(surfaces[s])}
+                    min={0}
+                    max={1000000}
+                    onCommit={(price) => setPrice(s, price)}
+                    onClear={() => setPrice(s, null)}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-3 text-[12px] text-ink-2">
+          Очистьте поле ціни, щоб повернути ціну з каталогу.
+        </p>
+      </Panel>
+    </>
+  );
+}

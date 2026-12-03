@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import {
+  estimateRoom,
+  estimateSurface,
+  floorArea,
+  materialQuantity,
+  openingsArea,
+  round2,
+  wallsArea,
+} from "./estimate";
+
+const room = { length: 6, width: 4.5, height: 2.7 };
+const door = { width: 90, height: 210 }; // 1,89 м²
+const window_ = { width: 180, height: 140 }; // 2,52 м²
+
+describe("площі", () => {
+  it("підлога: довжина × ширина", () => {
+    expect(floorArea(room)).toBe(27);
+  });
+  it("прорізи додаються", () => {
+    expect(openingsArea([door, window_])).toBe(4.41);
+    expect(openingsArea([])).toBe(0);
+  });
+  it("стіни без прорізів: периметр × висота", () => {
+    expect(wallsArea(room, [])).toBe(56.7);
+  });
+  it("стіни мінус двері та вікна", () => {
+    expect(wallsArea(room, [door, window_])).toBe(52.29);
+  });
+  it("стіни не бувають від'ємними", () => {
+    const tiny = { length: 1, width: 1, height: 1 };
+    expect(wallsArea(tiny, [{ width: 1000, height: 1000 }])).toBe(0);
+  });
+  it.each([0, -1, NaN, Infinity])("відхиляє розмір %s", (length) => {
+    expect(() => floorArea({ ...room, length })).toThrow(RangeError);
+    expect(() => wallsArea({ ...room, length }, [])).toThrow(RangeError);
+  });
+  it("відхиляє неправильний проріз", () => {
+    expect(() => openingsArea([{ width: 0, height: 10 }])).toThrow(RangeError);
+  });
+});
+
+describe("кількість", () => {
+  it("округлює вгору", () => {
+    expect(materialQuantity(27, 1)).toBe(30); // 29,7 → 30
+    expect(materialQuantity(52.29, 10)).toBe(6); // 5,7519 → 6
+  });
+  it("не додає зайву одиницю через похибку дробів", () => {
+    expect(materialQuantity(20, 2.2)).toBe(10); // рівно 10
+    expect(materialQuantity(10, 1)).toBe(11); // рівно 11
+    expect(materialQuantity(30, 3.3)).toBe(10); // рівно 10
+  });
+  it("нульова площа — нуль одиниць", () => {
+    expect(materialQuantity(0, 5)).toBe(0);
+  });
+  it.each([0, -2, NaN])("відхиляє покриття %s", (coverage) => {
+    expect(() => materialQuantity(10, coverage)).toThrow(RangeError);
+  });
+});
+
+describe("вартість поверхні", () => {
+  it("кількість × ціна", () => {
+    expect(estimateSurface(27, { coverage: 1, price: 520 })).toEqual({
+      area: 27,
+      reserve: 2.7,
+      areaWithReserve: 29.7,
+      quantity: 30,
+      cost: 15600,
+    });
+  });
+  it("без ціни: кількість є, вартість не визначено", () => {
+    const s = estimateSurface(27, { coverage: 1, price: null });
+    expect(s.quantity).toBe(30);
+    expect(s.cost).toBeNull();
+  });
+  it("без матеріалу: лише площі", () => {
+    const s = estimateSurface(27, null);
+    expect(s.quantity).toBeNull();
+    expect(s.cost).toBeNull();
+    expect(s.areaWithReserve).toBe(29.7);
+  });
+  it("нульова ціна — нульова вартість", () => {
+    expect(estimateSurface(27, { coverage: 1, price: 0 }).cost).toBe(0);
+  });
+  it("відхиляє від'ємну ціну", () => {
+    expect(() => estimateSurface(27, { coverage: 1, price: -1 })).toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe("кошторис кімнати", () => {
+  const materials = {
+    floor: { coverage: 2.2, price: 836 },
+    wall: { coverage: 10, price: 310 },
+    ceiling: { coverage: 10, price: 285 },
+  };
+
+  it("збігається з ручним розрахунком", () => {
+    const e = estimateRoom(room, [door, window_], materials);
+    // Підлога: 29,7 / 2,2 = 13,5 → 14 × 836 = 11 704
+    expect(e.surfaces.floor).toMatchObject({ quantity: 14, cost: 11704 });
+    // Стіни: 57,519 / 10 → 6 × 310 = 1 860
+    expect(e.surfaces.wall).toMatchObject({
+      area: 52.29,
+      reserve: 5.23,
+      areaWithReserve: 57.52,
+      quantity: 6,
+      cost: 1860,
+    });
+    // Стеля: 29,7 / 10 → 3 × 285 = 855
+    expect(e.surfaces.ceiling).toMatchObject({ quantity: 3, cost: 855 });
+    expect(e.openingsArea).toBe(4.41);
+    expect(e.total).toBe(14419);
+    expect(e.hasUnknownCost).toBe(false);
+  });
+
+  it("позначає неповний підсумок", () => {
+    const e = estimateRoom(room, [], {
+      ...materials,
+      floor: { coverage: 1, price: null },
+    });
+    expect(e.hasUnknownCost).toBe(true);
+    expect(e.total).toBe(3025); // стіни 7 × 310 + стеля 855
+  });
+
+  it("без матеріалів підсумок нульовий", () => {
+    const e = estimateRoom(room, [], { floor: null, wall: null, ceiling: null });
+    expect(e.total).toBe(0);
+    expect(e.hasUnknownCost).toBe(false);
+  });
+
+  it("перерахунок з 200 прорізами значно швидший за 1 с", () => {
+    const many = Array.from({ length: 200 }, () => ({ width: 30, height: 30 }));
+    const start = performance.now();
+    for (let i = 0; i < 100; i++) estimateRoom(room, many, materials);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("округлення до двох знаків", () => {
+  it.each([
+    [1.005, 1.01],
+    [2.675, 2.68],
+    [5.229, 5.23],
+    [0, 0],
+    [14419, 14419],
+  ])("%s → %s", (input, expected) => {
+    expect(round2(input)).toBe(expected);
+  });
+});

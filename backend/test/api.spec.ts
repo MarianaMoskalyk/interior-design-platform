@@ -1,0 +1,316 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { HttpException } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { GeminiClient } from '../src/ai/gemini.client.js';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/configure-app.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { validProject } from './fixture.js';
+
+let app: NestExpressApplication;
+let prisma: PrismaService;
+// Справжній AI у тестах не викликається.
+const askAi = vi.fn<(system: string, prompt: string) => Promise<string>>();
+const ME = { name: 'Оля', email: 'me@example.com', password: 'test-pass-1' };
+const anonymous = () => request(app.getHttpServer());
+let me: ReturnType<typeof request.agent>;
+const http = () => me;
+
+beforeAll(async () => {
+  const module = await Test.createTestingModule({
+    imports: [AppModule],
+  })
+    .overrideProvider(GeminiClient)
+    .useValue({ ask: askAi })
+    .compile();
+  app = module.createNestApplication<NestExpressApplication>({
+    bodyParser: false,
+    logger: false,
+  });
+  configureApp(app);
+  await app.init();
+  prisma = app.get(PrismaService);
+});
+afterAll(() => app?.close());
+
+beforeEach(async () => {
+  const [{ db }] = await prisma.$queryRaw<
+    { db: string }[]
+  >`select current_database() as db`;
+  if (db !== 'roomplan_test') throw new Error('Не тестова база');
+  await prisma.project.deleteMany();
+  askAi.mockReset();
+  await prisma.user.deleteMany();
+  me = request.agent(app.getHttpServer());
+  await me.post('/api/auth/register').send(ME).expect(201);
+});
+
+const createProject = async () =>
+  (await http().post('/api/projects').send(validProject()).expect(201)).body;
+
+describe('каталог', () => {
+  it('віддає об’єкти з числовими розмірами', async () => {
+    const { body } = await http().get('/api/catalog-items').expect(200);
+    expect(body).toHaveLength(20);
+    expect(body.find((i: any) => i.id === 'sofa')).toMatchObject({
+      name: 'Диван',
+      category: 'furniture',
+      width: 180,
+    });
+  });
+
+  it('віддає матеріали, ціна може бути порожня', async () => {
+    const { body } = await http().get('/api/materials').expect(200);
+    expect(body.find((m: any) => m.id === 'laminate')).toMatchObject({
+      coverage_per_unit: 2.2,
+      price_per_unit: 836,
+    });
+    expect(
+      body.find((m: any) => m.id === 'microcement').price_per_unit,
+    ).toBeNull();
+  });
+});
+
+describe('проєкти', () => {
+  it('зберігає й повертає сцену без змін', async () => {
+    const { id } = await createProject();
+    const next = validProject();
+    next.name = 'Нова назва';
+    next.scene_data.objects[0].x = 123.4;
+    next.scene_data.objects[0].rotation = 45;
+    next.materials = [next.materials[0]];
+    await http().put(`/api/projects/${id}`).send(next).expect(200);
+    const { body } = await http().get(`/api/projects/${id}`).expect(200);
+    expect(body).toMatchObject(next);
+    expect(body.materials).toHaveLength(1);
+  });
+
+  it('показує список і видаляє', async () => {
+    const { id } = await createProject();
+    const { body } = await http().get('/api/projects').expect(200);
+    expect(body).toHaveLength(1);
+    expect(body[0]).toMatchObject({ id, name: 'Вітальня', room_length: 6 });
+    await http().delete(`/api/projects/${id}`).expect(204);
+    await http().get(`/api/projects/${id}`).expect(404);
+    expect(await prisma.projectMaterial.count()).toBe(0);
+  });
+
+  it('після невдалого збереження лишає попередні дані', async () => {
+    const { id } = await createProject();
+    const bad = validProject();
+    bad.name = 'Не має зберегтися';
+    bad.materials[0].material_id = 'nemaye';
+    await http().put(`/api/projects/${id}`).send(bad).expect(400);
+    bad.materials[0].material_id = 'wall-paint';
+    await http().put(`/api/projects/${id}`).send(bad).expect(400);
+    const { body } = await http().get(`/api/projects/${id}`).expect(200);
+    expect(body).toMatchObject(validProject());
+  });
+
+  it('не дає доступу до чужого проєкту', async () => {
+    const { materials: _m, ...data } = validProject();
+    await prisma.user.create({
+      data: { id: 'other', name: 'x', email: 'x@x', password_hash: '!' },
+    });
+    const { id } = await prisma.project.create({
+      data: { ...data, user_id: 'other' },
+    });
+    await http().get(`/api/projects/${id}`).expect(404);
+    await http().put(`/api/projects/${id}`).send(validProject()).expect(404);
+    await http().delete(`/api/projects/${id}`).expect(404);
+    expect((await http().get('/api/projects')).body).toEqual([]);
+    expect(await prisma.project.count()).toBe(1);
+  });
+
+  it('відповідає 404 на невідомий id і 400 на неправильні дані', async () => {
+    await http().get('/api/projects/nemaye').expect(404);
+    await http().put('/api/projects/nemaye').send(validProject()).expect(404);
+    const { body } = await http().post('/api/projects').send({}).expect(400);
+    expect(body.message).toContain('Довжина кімнати');
+    await http()
+      .post('/api/projects')
+      .set('Content-Type', 'application/json')
+      .send('{зламано')
+      .expect(400);
+  });
+
+  it('приймає 500 об’єктів, але не завеликий запит', async () => {
+    const big = validProject();
+    big.scene_data.objects = Array.from({ length: 500 }, (_, i) => ({
+      ...big.scene_data.objects[0],
+      id: `obj-${i}`,
+    }));
+    await http().post('/api/projects').send(big).expect(201);
+    const huge = { ...validProject(), junk: 'a'.repeat(1_100_000) };
+    await http().post('/api/projects').send(huge).expect(413);
+  });
+});
+
+describe('AI-порадник', () => {
+  const path = (id: string) => `/api/projects/${id}/ai-advice`;
+
+  it('описує кімнату, відповідає й зберігає історію', async () => {
+    const { id } = await createProject();
+    askAi.mockResolvedValue('Поставте диван ближче до вікна');
+    const { body } = await http()
+      .post(path(id))
+      .send({ prompt: ' Куди диван? ' })
+      .expect(201);
+    expect(body).toMatchObject({
+      prompt: 'Куди диван?',
+      response: 'Поставте диван ближче до вікна',
+    });
+    const sent = askAi.mock.calls[0][1];
+    expect(sent).toContain('Кімната 6 × 4.5 м');
+    expect(sent).toContain('Диван: 180×90×80 см');
+    expect(sent).toContain('Ламінат, 900.5 грн');
+    expect(sent).not.toContain(ME.email);
+    const list = (await http().get(path(id)).expect(200)).body;
+    expect(list).toHaveLength(1);
+  });
+
+  it('збій AI не зачіпає проєкт', async () => {
+    const { id } = await createProject();
+    askAi.mockRejectedValue(new HttpException('AI недоступний', 503));
+    const res = await http().post(path(id)).send({ prompt: 'x' }).expect(503);
+    expect(res.body.message).toBe('AI недоступний');
+    expect((await http().get(path(id))).body).toEqual([]);
+    await http().put(`/api/projects/${id}`).send(validProject()).expect(200);
+  });
+
+  it('перевіряє запитання й доступ', async () => {
+    const { id } = await createProject();
+    for (const prompt of ['  ', 5, 'а'.repeat(1001)])
+      await http().post(path(id)).send({ prompt }).expect(400);
+    await http().post(path(id)).expect(400);
+    await http().post(path('nemaye')).send({ prompt: 'x' }).expect(404);
+    await http().get(path('nemaye')).expect(404);
+    expect(askAi).not.toHaveBeenCalled();
+  });
+
+  it('обмежує кількість запитань за хвилину', async () => {
+    const { id } = await createProject();
+    askAi.mockResolvedValue('ок');
+    const codes: number[] = [];
+    for (let i = 0; i < 11; i++)
+      codes.push((await http().post(path(id)).send({ prompt: 'x' })).status);
+    expect(codes).toContain(429);
+    expect(askAi.mock.calls.length).toBeLessThanOrEqual(10);
+  });
+});
+
+describe('вхід', () => {
+  const cookieOf = (res: request.Response) =>
+    String(res.headers['set-cookie']?.[0] ?? '');
+
+  it('реєструє, не показує хеш і не дає роль адміністратора', async () => {
+    const res = await anonymous()
+      .post('/api/auth/register')
+      .send({
+        name: ' Іван ',
+        email: ' Ivan@Example.com ',
+        password: 'another-pass',
+        role: 'admin',
+      })
+      .expect(201);
+    expect(res.body.user).toEqual({
+      id: expect.any(String),
+      name: 'Іван',
+      email: 'ivan@example.com',
+      role: 'user',
+    });
+    expect(cookieOf(res)).toMatch(/HttpOnly/i);
+    expect(cookieOf(res)).toMatch(/SameSite=Lax/i);
+    const row = await prisma.user.findUniqueOrThrow({
+      where: { email: 'ivan@example.com' },
+    });
+    expect(row.password_hash).not.toContain('another-pass');
+  });
+
+  it('не реєструє ту саму пошту двічі', async () => {
+    await anonymous()
+      .post('/api/auth/register')
+      .send({ ...ME, email: 'ME@example.com' })
+      .expect(409);
+  });
+
+  it.each([
+    { name: '' },
+    { email: 'не пошта' },
+    { password: 'коротко' },
+    { password: 'а'.repeat(129) },
+    { password: 12345678 },
+  ])('відхиляє реєстрацію %j', async (bad) => {
+    await anonymous()
+      .post('/api/auth/register')
+      .send({ ...ME, email: 'new@example.com', ...bad })
+      .expect(400);
+  });
+
+  it('входить, пам’ятає користувача й виходить', async () => {
+    const agent = request.agent(app.getHttpServer());
+    expect((await agent.get('/api/auth/me')).body).toEqual({ user: null });
+    await agent.post('/api/auth/login').send(ME).expect(200);
+    expect((await agent.get('/api/auth/me')).body.user.email).toBe(ME.email);
+    await agent.get('/api/projects').expect(200);
+    await agent.post('/api/auth/logout').expect(204);
+    await agent.get('/api/projects').expect(401);
+  });
+
+  it('однаково відповідає на хибний пароль і невідому пошту', async () => {
+    const a = await anonymous()
+      .post('/api/auth/login')
+      .send({ ...ME, password: 'wrong-pass' })
+      .expect(401);
+    const b = await anonymous()
+      .post('/api/auth/login')
+      .send({ ...ME, email: 'nobody@example.com' })
+      .expect(401);
+    expect(a.body).toEqual(b.body);
+  });
+
+  it('обмежує підбір пароля', async () => {
+    const email = 'brute@example.com';
+    let status = 0;
+    for (let i = 0; i < 11; i++)
+      ({ status } = await anonymous()
+        .post('/api/auth/login')
+        .send({ email, password: 'x' }));
+    expect(status).toBe(429);
+    await anonymous().post('/api/auth/login').send(ME).expect(200);
+  });
+
+  it('без входу проєкти й AI закриті, каталог відкритий', async () => {
+    const { id } = await createProject();
+    await anonymous().get('/api/projects').expect(401);
+    await anonymous().post('/api/projects').send(validProject()).expect(401);
+    await anonymous().get(`/api/projects/${id}`).expect(401);
+    await anonymous().put(`/api/projects/${id}`).send({}).expect(401);
+    await anonymous().delete(`/api/projects/${id}`).expect(401);
+    await anonymous().get(`/api/projects/${id}/ai-advice`).expect(401);
+    await anonymous()
+      .post(`/api/projects/${id}/ai-advice`)
+      .send({ prompt: 'x' })
+      .expect(401);
+    await anonymous().get('/api/materials').expect(200);
+  });
+
+  it('не приймає підроблений сеанс і сеанс видаленого користувача', async () => {
+    await anonymous()
+      .get('/api/projects')
+      .set('Cookie', 'roomplan_session=a.b.c')
+      .expect(401);
+    await prisma.user.deleteMany();
+    await http().get('/api/projects').expect(401);
+  });
+});

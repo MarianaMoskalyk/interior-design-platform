@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { emptyProject, parseProject, toInput } from "./projectData";
+import { useRoomStore } from "../store/roomStore";
+
+const json = (v: unknown) => JSON.parse(JSON.stringify(v));
+
+describe("дані проєкту", () => {
+  it("сцена не змінюється після збереження й відкриття", () => {
+    const s = useRoomStore.getState();
+    const back = parseProject(json(toInput(s)));
+    expect(back).toEqual({
+      projectName: s.projectName,
+      dimensions: s.dimensions,
+      objects: s.objects,
+      openings: s.openings,
+      surfaces: s.surfaces,
+    });
+  });
+
+  it("новий порожній проєкт відкривається", () => {
+    expect(parseProject(json(emptyProject()))).not.toBeNull();
+  });
+
+  it.each<[string, (p: any) => void]>([
+    ["немає сцени", (p) => delete p.scene_data],
+    ["сцена текстом", (p) => (p.scene_data = "x")],
+    ["невідома версія", (p) => (p.scene_data.version = 9)],
+    ["немає об'єктів", (p) => delete p.scene_data.objects],
+    ["координата не число", (p) => (p.scene_data.objects[0].x = null)],
+    ["нульова ширина", (p) => (p.scene_data.objects[0].width = 0)],
+    ["невідома стіна", (p) => (p.scene_data.openings[0].wall = "up")],
+    ["повтор id", (p) => p.scene_data.objects.push(p.scene_data.objects[0])],
+    ["немає кольору", (p) => delete p.scene_data.colors.wall],
+    ["завелика кімната", (p) => (p.room_length = 200)],
+    ["немає матеріалів", (p) => delete p.materials],
+  ])("розпізнає пошкодження: %s", (_name, change) => {
+    const p = json(toInput(useRoomStore.getState()));
+    change(p);
+    expect(parseProject(p)).toBeNull();
+  });
+});

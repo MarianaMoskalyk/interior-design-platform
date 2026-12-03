@@ -1,0 +1,130 @@
+import type { Pattern } from "../store/textures";
+
+// Вбудований каталог на випадок, коли сервер недоступний. Основний
+// приходить із таблиць catalog_items і materials.
+export type CatalogCategory = "furniture" | "door" | "window" | "decor";
+export type SurfaceType = "floor" | "wall" | "ceiling";
+export type MaterialUnit = "m2" | "roll" | "liter" | "pack";
+
+/** Розділ фільтра в панелі об'єктів; у БД не зберігається. */
+export type ObjectGroup =
+  | "sofas"
+  | "chairs"
+  | "tables"
+  | "beds"
+  | "storage"
+  | "decor";
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  category: CatalogCategory;
+  group?: ObjectGroup;
+  /** Габарити в сантиметрах. */
+  width: number;
+  depth: number;
+  height: number;
+}
+
+export interface Material {
+  id: string;
+  name: string;
+  surface_type: SurfaceType;
+  unit: MaterialUnit;
+  /** Скільки м² покриває одна одиниця. */
+  coverage_per_unit: number;
+  /** null — ціну не задано, вартість «не визначено». */
+  price_per_unit: number | null;
+  pattern: Pattern;
+  /** Варіанти текстури; перший — типовий. */
+  colors: string[];
+}
+
+const object = (
+  id: string,
+  name: string,
+  group: ObjectGroup,
+  width: number,
+  depth: number,
+  height: number,
+): CatalogItem => ({
+  id,
+  name,
+  category: group === "decor" ? "decor" : "furniture",
+  group,
+  width,
+  depth,
+  height,
+});
+
+export const OBJECTS: CatalogItem[] = [
+  object("sofa", "Диван", "sofas", 180, 90, 80),
+  object("armchair", "Крісло", "chairs", 75, 80, 85),
+  object("coffee-table", "Журнальний стіл", "tables", 100, 50, 40),
+  object("tv-stand", "Тумба під ТВ", "storage", 140, 40, 50),
+  object("bed", "Ліжко", "beds", 160, 200, 60),
+  object("wardrobe", "Шафа", "storage", 120, 60, 200),
+  object("nightstand", "Приліжкова тумба", "storage", 45, 40, 50),
+  object("dresser", "Комод", "storage", 100, 45, 85),
+  object("dining-table", "Обідній стіл", "tables", 140, 80, 75),
+  object("chair", "Стілець", "chairs", 45, 50, 90),
+  object("kitchen", "Кухонний гарнітур", "storage", 240, 60, 90),
+  object("bar-stool", "Барний стілець", "chairs", 40, 40, 105),
+  object("bookshelf", "Книжкова полиця", "storage", 80, 30, 180),
+  object("floor-lamp", "Торшер", "decor", 40, 40, 160),
+  object("plant", "Рослина", "decor", 50, 50, 120),
+  object("rug", "Килим", "decor", 200, 140, 2),
+];
+
+export const OPENINGS: CatalogItem[] = [
+  { id: "door-single", name: "Двері одинарні", category: "door", width: 90, depth: 10, height: 210 },
+  { id: "door-double", name: "Двері подвійні", category: "door", width: 140, depth: 10, height: 210 },
+  { id: "window-single", name: "Вікно", category: "window", width: 120, depth: 10, height: 140 },
+  { id: "window-wide", name: "Вікно широке", category: "window", width: 180, depth: 10, height: 140 },
+];
+
+const material = (
+  id: string,
+  name: string,
+  surface_type: SurfaceType,
+  unit: MaterialUnit,
+  coverage_per_unit: number,
+  price_per_unit: number | null,
+  pattern: Pattern,
+  colors: string[],
+): Material => ({
+  id,
+  name,
+  surface_type,
+  unit,
+  coverage_per_unit,
+  price_per_unit,
+  pattern,
+  colors,
+});
+
+export const MATERIALS: Material[] = [
+  material("laminate", "Ламінат", "floor", "pack", 2.2, 836, "planks", ["#c9a479", "#a77f58", "#d8c4a6", "#8d8378"]),
+  material("parquet", "Паркет дубовий", "floor", "m2", 1, 1250, "parquet", ["#b07f4f", "#8a5f3c", "#cfa776"]),
+  material("floor-tile", "Керамограніт", "floor", "m2", 1, 890, "tile", ["#a9adb3", "#d8d4cc", "#6b6e75"]),
+  material("carpet", "Ковролін", "floor", "m2", 1, 420, "carpet", ["#bfc3cb", "#b9a88f", "#8b93a8"]),
+  material("microcement", "Мікроцемент", "floor", "m2", 1, null, "concrete", ["#b5b3ae", "#8f8e8b"]),
+  material("wall-paint", "Фарба для стін", "wall", "liter", 10, 310, "plain", ["#f1ece2", "#ffffff", "#cfd8d2", "#d5cfe8", "#e9d3c4"]),
+  material("wallpaper", "Шпалери флізелінові", "wall", "roll", 5.3, 620, "wallpaper", ["#d8cfe6", "#e6dccb", "#c8d6d0"]),
+  material("wall-tile", "Плитка керамічна", "wall", "m2", 1, 540, "tile", ["#e4eaec", "#c3d3d6", "#e9dfd2"]),
+  material("ceiling-paint", "Фарба для стелі", "ceiling", "liter", 10, 285, "plain", ["#fafafa", "#f3efe6"]),
+  material("ceiling-panel", "Стельові плити", "ceiling", "pack", 2, 260, "tile", ["#f0f0f0", "#e5e2db"]),
+];
+
+export const UNIT_LABELS: Record<MaterialUnit, string> = {
+  m2: "м²",
+  roll: "рулон",
+  liter: "л",
+  pack: "уп.",
+};
+
+export const SURFACE_LABELS: Record<SurfaceType, string> = {
+  floor: "Підлога",
+  wall: "Стіни",
+  ceiling: "Стеля",
+};

@@ -1,0 +1,122 @@
+// Розрахунок площ, кількості матеріалів і вартості.
+// Модуль не залежить від React, Three.js та сховища.
+
+export const RESERVE = 0.1; // технологічний запас 10 %
+
+export type Surface = "floor" | "wall" | "ceiling";
+export const SURFACES: Surface[] = ["wall", "ceiling", "floor"];
+
+/** Розміри кімнати в метрах. */
+export interface RoomSize {
+  length: number;
+  width: number;
+  height: number;
+}
+
+/** Розміри прорізу в сантиметрах. */
+export interface OpeningSize {
+  width: number;
+  height: number;
+}
+
+export interface MaterialPrice {
+  /** Скільки м² покриває одна одиниця. */
+  coverage: number;
+  /** Ціна одиниці, грн; null — не задано. */
+  price: number | null;
+}
+
+export interface SurfaceEstimate {
+  area: number;
+  reserve: number;
+  areaWithReserve: number;
+  /** null — матеріал не призначено. */
+  quantity: number | null;
+  /** null — немає матеріалу або його ціни. */
+  cost: number | null;
+}
+
+export interface Estimate {
+  openingsArea: number;
+  surfaces: Record<Surface, SurfaceEstimate>;
+  total: number;
+  /** Є матеріал без ціни: підсумок неповний. */
+  hasUnknownCost: boolean;
+}
+
+// Прибирає похибку двійкових дробів (20 * 1.1 = 22.000000000000004).
+const clean = (n: number) => Number(n.toPrecision(12));
+
+export const round2 = (n: number) => Math.round(clean(n * 100)) / 100;
+
+function assertPositive(name: string, n: number) {
+  if (!Number.isFinite(n) || n <= 0)
+    throw new RangeError(`${name}: потрібне додатне число`);
+}
+
+export function floorArea(room: RoomSize) {
+  assertPositive("Довжина", room.length);
+  assertPositive("Ширина", room.width);
+  return clean(room.length * room.width);
+}
+
+export function openingsArea(openings: OpeningSize[]) {
+  return clean(
+    openings.reduce((sum, o) => {
+      assertPositive("Ширина прорізу", o.width);
+      assertPositive("Висота прорізу", o.height);
+      return sum + (o.width * o.height) / 10_000;
+    }, 0),
+  );
+}
+
+export function wallsArea(room: RoomSize, openings: OpeningSize[]) {
+  assertPositive("Довжина", room.length);
+  assertPositive("Ширина", room.width);
+  assertPositive("Висота", room.height);
+  const gross = 2 * (room.length + room.width) * room.height;
+  return Math.max(0, clean(gross - openingsArea(openings)));
+}
+
+/** Кількість цілих одиниць: площа із запасом / покриття, округлено вгору. */
+export function materialQuantity(area: number, coverage: number) {
+  assertPositive("Покриття одиниці", coverage);
+  return Math.ceil(clean((area * (1 + RESERVE)) / coverage));
+}
+
+export function estimateSurface(
+  area: number,
+  material: MaterialPrice | null,
+): SurfaceEstimate {
+  const quantity = material && materialQuantity(area, material.coverage);
+  const price = material?.price ?? null;
+  if (price !== null && (!Number.isFinite(price) || price < 0))
+    throw new RangeError("Ціна: потрібне невід'ємне число");
+  return {
+    area: round2(area),
+    reserve: round2(area * RESERVE),
+    areaWithReserve: round2(area * (1 + RESERVE)),
+    quantity,
+    cost: quantity === null || price === null ? null : round2(quantity * price),
+  };
+}
+
+export function estimateRoom(
+  room: RoomSize,
+  openings: OpeningSize[],
+  materials: Record<Surface, MaterialPrice | null>,
+): Estimate {
+  const floor = floorArea(room);
+  const surfaces = {
+    floor: estimateSurface(floor, materials.floor),
+    ceiling: estimateSurface(floor, materials.ceiling),
+    wall: estimateSurface(wallsArea(room, openings), materials.wall),
+  };
+  const list = SURFACES.map((s) => surfaces[s]);
+  return {
+    openingsArea: round2(openingsArea(openings)),
+    surfaces,
+    total: round2(list.reduce((sum, s) => sum + (s.cost ?? 0), 0)),
+    hasUnknownCost: list.some((s) => s.quantity !== null && s.cost === null),
+  };
+}

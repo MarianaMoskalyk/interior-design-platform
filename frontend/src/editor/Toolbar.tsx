@@ -1,0 +1,61 @@
+import {
+  Eye,
+  Magnet,
+  MousePointer2,
+  Move,
+  RotateCw,
+  Ruler,
+  Trash2,
+} from "lucide-react";
+import { useRoomStore } from "../store/roomStore";
+import { IconButton } from "../ui";
+import type { ViewMode } from "./TopBar";
+
+export default function Toolbar({ view }: { view: ViewMode }) {
+  const tool = useRoomStore((s) => s.tool);
+  const setTool = useRoomStore((s) => s.setTool);
+  const showAllWalls = useRoomStore((s) => s.showAllWalls);
+  const toggleWalls = useRoomStore((s) => s.toggleWalls);
+  const hasSelection = useRoomStore((s) => s.selectedId !== null);
+  const removeSelected = useRoomStore((s) => s.removeSelected);
+  const snap = useRoomStore((s) => s.snap);
+  const toggleSnap = useRoomStore((s) => s.toggleSnap);
+  const plan = view === "2d";
+  // Інструменти іншого режиму поводяться як звичайний вибір.
+  const current =
+    plan === (tool === "measure") || tool === "select" ? tool : "select";
+  return (
+    <div
+      role="toolbar"
+      aria-label="Інструменти"
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 p-1.5 flex gap-1 rounded-panel bg-surface border border-line shadow-lg"
+    >
+      <IconButton label="Вибір (V)" active={current === "select"} onClick={() => setTool("select")}>
+        <MousePointer2 size={18} />
+      </IconButton>
+      {plan ? (
+        <IconButton label="Лінійка (L)" active={current === "measure"} onClick={() => setTool("measure")}>
+          <Ruler size={18} />
+        </IconButton>
+      ) : (
+        <>
+          <IconButton label="Перемістити (M)" active={current === "move"} onClick={() => setTool("move")}>
+            <Move size={18} />
+          </IconButton>
+          <IconButton label="Повернути (T)" active={current === "rotate"} onClick={() => setTool("rotate")}>
+            <RotateCw size={18} />
+          </IconButton>
+          <IconButton label="Показати всі стіни" active={showAllWalls} onClick={toggleWalls}>
+            <Eye size={18} />
+          </IconButton>
+        </>
+      )}
+      <IconButton label="Видалити вибране (Delete)" disabled={!hasSelection} onClick={removeSelected}>
+        <Trash2 size={18} />
+      </IconButton>
+      <IconButton label="Прилипання до сітки й стін (S)" active={snap} onClick={toggleSnap}>
+        <Magnet size={18} />
+      </IconButton>
+    </div>
+  );
+}

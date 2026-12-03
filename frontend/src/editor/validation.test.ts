@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import type { Opening, SceneObject } from "./geometry";
+import { findIssues, footprint, polygonsOverlap } from "./validation";
+
+const room = { length: 6, width: 4.5, height: 2.7 };
+const obj = (id: string, patch: Partial<SceneObject> = {}): SceneObject => ({
+  id, itemId: "sofa", name: "Диван", x: 150, y: 150, rotation: 0,
+  width: 180, depth: 90, height: 80, ...patch,
+});
+const door = (patch: Partial<Opening> = {}): Opening => ({
+  id: "d", itemId: "door-single", name: "Двері одинарні", kind: "door",
+  wall: "east", offset: 225, width: 90, height: 210, sill: 0, flip: false, ...patch,
+});
+const win = (patch: Partial<Opening> = {}): Opening => ({
+  ...door(), id: "w", name: "Вікно", kind: "window", wall: "north",
+  offset: 150, width: 120, height: 140, sill: 80, ...patch,
+});
+const kinds = (objects: SceneObject[], openings: Opening[], r = room) =>
+  findIssues(r, objects, openings).map((i) => i.id.split(":")[0]);
+
+describe("перевірка планування", () => {
+  it("правильне планування — без помилок", () => {
+    expect(findIssues(room, [obj("a")], [door()])).toEqual([]);
+  });
+  it("меблі перекривають двері", () => {
+    const [issue] = findIssues(room, [obj("a", { x: 500, y: 225 })], [door()]);
+    expect(issue).toMatchObject({
+      severity: "error",
+      message: "«Диван» перекриває «Двері одинарні»",
+      ids: ["a", "d"],
+    });
+  });
+  it("меблі поруч із дверима їм не заважають", () => {
+    // двері займають y 180–270 біля правої стіни
+    expect(kinds([obj("a", { x: 510, y: 135 })], [door()])).toEqual([]);
+  });
+  it("килим не заважає дверям і меблям", () => {
+    const rug = obj("r", { itemId: "rug", x: 500, y: 225, height: 2 });
+    expect(kinds([rug, obj("a")], [door()])).toEqual([]);
+  });
+  it.each(["north", "south", "west", "east"] as const)(
+    "зона дверей лежить усередині кімнати: %s",
+    (wall) => {
+      const at = { north: [300, 40], south: [300, 410], west: [40, 225], east: [560, 225] }[wall];
+      const box = obj("a", { x: at[0], y: at[1], width: 60, depth: 60 });
+      const d = door({ wall, offset: wall === "north" || wall === "south" ? 300 : 225 });
+      expect(kinds([box], [d])).toEqual(["door"]);
+    },
+  );
+  it("подвійні двері потребують меншої глибини", () => {
+    const far = obj("a", { x: 480, y: 225, width: 60, depth: 60 }); // x 450–510
+    expect(kinds([far], [door({ width: 140 })])).toEqual([]); // стулки по 70 см
+    expect(kinds([far], [door({ width: 105 })])).toEqual(["door"]);
+  });
+  it("об'єкти перетинаються", () => {
+    expect(kinds([obj("a"), obj("b", { x: 200 })], [door()])).toEqual(["overlap"]);
+  });
+  it("дотик — не перетин", () => {
+    expect(kinds([obj("a"), obj("b", { x: 330 })], [door()])).toEqual([]);
+  });
+  it("враховує справжній поворот, а не габаритну рамку", () => {
+    const a = obj("a", { x: 200, y: 200, width: 200, depth: 20, rotation: 45 });
+    const b = obj("b", { x: 250, y: 150, width: 30, depth: 30 });
+    expect(polygonsOverlap(footprint(a), footprint(b))).toBe(false);
+    expect(kinds([a, b], [door()])).toEqual([]);
+  });
+  it("стілець можна засунути під стіл", () => {
+    const table = obj("t", { itemId: "dining-table" });
+    const chair = obj("c", { itemId: "chair", width: 45, depth: 50, y: 190 });
+    expect(kinds([table, chair], [door()])).toEqual([]);
+  });
+  it("високі меблі закривають вікно, низькі — ні", () => {
+    const tall = obj("a", { y: 45, height: 200 });
+    expect(kinds([tall], [door(), win()])).toEqual(["window"]);
+    expect(kinds([{ ...tall, height: 80 }], [door(), win()])).toEqual([]);
+  });
+  it("об'єкт поза кімнатою або вищий за стелю", () => {
+    expect(kinds([obj("a", { x: 20 })], [door()])).toEqual(["outside"]);
+    expect(kinds([obj("a", { height: 300 })], [door()])).toEqual(["tall"]);
+  });
+  it("двері зачіпають одні одних", () => {
+    const corner = door({ id: "e", wall: "north", offset: 550 });
+    expect(kinds([], [door({ offset: 50 }), corner])).toEqual(["doors"]);
+  });
+  it("немає дверей — попередження", () => {
+    expect(findIssues(room, [], [])[0]).toMatchObject({ severity: "warning", ids: [] });
+  });
+  it("помилки йдуть перед попередженнями", () => {
+    expect(kinds([obj("a"), obj("b")], [])).toEqual(["overlap", "no-door"]);
+  });
+  it("50 об'єктів перевіряються швидше ніж за 100 мс", () => {
+    const many = Array.from({ length: 50 }, (_, i) =>
+      obj(String(i), { x: (i % 10) * 60, y: Math.floor(i / 10) * 90, rotation: i * 7 }),
+    );
+    const t = performance.now();
+    findIssues(room, many, [door(), win()]);
+    expect(performance.now() - t).toBeLessThan(100);
+  });
+});

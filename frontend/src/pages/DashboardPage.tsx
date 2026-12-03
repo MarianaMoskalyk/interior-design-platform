@@ -1,41 +1,71 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Plus, Clock, LogOut, Trash2, Box } from "lucide-react";
+import { ApiError, api } from "../api/client";
+import { emptyProject } from "../api/projectData";
+import { logout, noteAuthError, useAuth } from "../store/auth";
+import { num } from "../editor/format";
+import type { ProjectSummary } from "../api/projectData";
 
-interface Project {
-  id: string;
-  title: string;
-  updatedAt: string;
-  roomArea: number;
-}
+const problem = (e: unknown) =>
+  e instanceof ApiError ? e.message : "Сталася помилка";
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const user = useAuth((s) => s.user);
+  const [creating, setCreating] = useState(false);
 
-  // Стан списку проєктів (пізніше завантажуватиметься з NestJS API + PostgreSQL)
-  const [projects, setProjects] = useState<Project[]>([
-    {
-      id: "1",
-      title: "Вітальня 25м²",
-      updatedAt: "10.09.2026",
-      roomArea: 24.5,
-    },
-    {
-      id: "2",
-      title: "Спальня в скандинавському стилі",
-      updatedAt: "08.09.2026",
-      roomArea: 16.0,
-    },
-  ]);
+  useEffect(() => {
+    let active = true;
+    api<ProjectSummary[]>("/projects").then(
+      (list) => active && setProjects(list),
+      (e: unknown) => {
+        noteAuthError(e);
+        if (active) setError(problem(e));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const handleCreateNew = () => {
-    const newId = Math.random().toString(36).substring(2, 9);
-    navigate(`/editor/${newId}`);
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (e) {
+      setError(problem(e));
+    }
   };
 
-  const handleDeleteProject = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setProjects((prev) => prev.filter((project) => project.id !== id));
+  const handleCreateNew = async () => {
+    setCreating(true);
+    setError(null);
+    try {
+      const { id } = await api<{ id: string }>(
+        "/projects",
+        "POST",
+        emptyProject(),
+      );
+      navigate(`/projects/${id}`);
+    } catch (e) {
+      noteAuthError(e);
+      setError(problem(e));
+      setCreating(false);
+    }
+  };
+
+  const handleDeleteProject = async (project: ProjectSummary) => {
+    if (!window.confirm(`Видалити проєкт «${project.name}» назавжди?`)) return;
+    setError(null);
+    try {
+      await api(`/projects/${encodeURIComponent(project.id)}`, "DELETE");
+      setProjects((list) => list?.filter((p) => p.id !== project.id) ?? null);
+    } catch (e) {
+      noteAuthError(e);
+      setError(problem(e));
+    }
   };
 
   return (
@@ -52,12 +82,14 @@ export default function DashboardPage() {
           <span>Особистий кабінет</span>
         </Link>
         <div className="flex items-center gap-4 text-sm text-slate-500">
-          <Link
-            to="/"
+          {user && <span>{user.name}</span>}
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
             className="flex items-center gap-1.5 hover:text-slate-900 transition"
           >
             <LogOut className="w-4 h-4" /> Вийти
-          </Link>
+          </button>
         </div>
       </header>
 
@@ -72,6 +104,7 @@ export default function DashboardPage() {
           </div>
           <button
             onClick={handleCreateNew}
+            disabled={creating}
             className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-xl flex items-center gap-2 shadow-sm shadow-indigo-600/20 transition cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Створити новий проєкт
@@ -79,7 +112,17 @@ export default function DashboardPage() {
         </div>
 
         {/* Список проєктів (Grid) */}
-        {projects.length === 0 ? (
+        {error && (
+          <p
+            role="alert"
+            className="mb-6 px-4 py-3 rounded-xl bg-rose-50 text-rose-700 text-sm"
+          >
+            {error}
+          </p>
+        )}
+        {projects === null ? (
+          !error && <p className="text-slate-500 text-sm">Завантаження…</p>
+        ) : projects.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.08)]">
             <Box className="w-12 h-12 text-slate-300 mx-auto mb-3" />
             <p className="text-slate-500 text-sm">
@@ -104,27 +147,27 @@ export default function DashboardPage() {
                     <Box className="w-12 h-12" />
                   </div>
                   <h3 className="font-semibold text-lg text-slate-800 group-hover:text-indigo-600 transition">
-                    {project.title}
+                    {project.name}
                   </h3>
                   <p className="text-xs text-slate-500 mt-1">
-                    Площа: {project.roomArea} м²
+                    Площа: {num(project.room_length * project.room_width)} м²
                   </p>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-slate-100 pt-4 mt-6 text-xs text-slate-400">
                   <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" /> {project.updatedAt}
+                    <Clock className="w-3.5 h-3.5" /> {new Date(project.updated_at).toLocaleDateString("uk-UA")}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={(e) => handleDeleteProject(project.id, e)}
+                      onClick={() => handleDeleteProject(project)}
                       className="p-1.5 bg-[#F1F2F5] hover:bg-rose-50 text-slate-400 hover:text-rose-500 rounded-lg transition cursor-pointer"
                       title="Видалити проєкт"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={() => navigate(`/editor/${project.id}`)}
+                      onClick={() => navigate(`/projects/${project.id}`)}
                       className="px-3 py-1.5 bg-[#F1F2F5] hover:bg-indigo-600 text-slate-700 hover:text-white rounded-lg transition cursor-pointer font-medium"
                     >
                       Відкрити

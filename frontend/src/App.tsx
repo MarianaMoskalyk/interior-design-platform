@@ -1,19 +1,52 @@
-import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Suspense, lazy, useEffect } from "react";
+import type { ReactNode } from "react";
+import { HashRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import HomePage from "./pages/HomePage";
 import DashboardPage from "./pages/DashboardPage";
-import EditorPage from "./pages/EditorPage";
 import AdminPage from "./pages/AdminPage";
+import LoginPage from "./pages/LoginPage";
+import { loadUser, useAuth } from "./store/auth";
+
+// Редактор тягне за собою Three.js, тому вантажимо його окремо.
+const EditorPage = lazy(() => import("./editor/EditorPage"));
+
+function OldEditorRedirect() {
+  const { projectId = "new" } = useParams();
+  return <Navigate to={`/projects/${projectId}`} replace />;
+}
+
+/** Без входу відправляє на /login; без сервера пускає, щоб показати причину. */
+function RequireAuth({ children }: { children: ReactNode }) {
+  const status = useAuth((s) => s.status);
+  const { pathname } = useLocation();
+  if (status === "loading")
+    return <p className="h-full grid place-items-center">Завантаження…</p>;
+  if (status === "guest")
+    return <Navigate to="/login" replace state={{ from: pathname }} />;
+  return children;
+}
 
 export default function App() {
+  useEffect(() => {
+    void loadUser();
+  }, []);
   return (
     <HashRouter>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/editor/:projectId?" element={<EditorPage />} />
-        <Route path="/admin" element={<AdminPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense
+        fallback={
+          <p className="h-full grid place-items-center">Завантаження…</p>
+        }
+      >
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+          <Route path="/projects/:id" element={<RequireAuth><EditorPage /></RequireAuth>} />
+          <Route path="/editor/:projectId?" element={<OldEditorRedirect />} />
+          <Route path="/admin" element={<AdminPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </HashRouter>
   );
 }

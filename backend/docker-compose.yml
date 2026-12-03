@@ -6,8 +6,12 @@ services:
       POSTGRES_USER: roomplan
       POSTGRES_PASSWORD: roomplan_dev_password
       POSTGRES_DB: roomplan_db
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U roomplan -d roomplan_db']
+      interval: 2s
+      retries: 20
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
 

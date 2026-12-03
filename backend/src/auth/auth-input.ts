@@ -1,0 +1,37 @@
+import { BadRequestException } from '@nestjs/common';
+
+export const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 128;
+
+const field = (body: unknown, name: string): string => {
+  const v = (body as Record<string, unknown> | null | undefined)?.[name];
+  return typeof v === 'string' ? v.replaceAll('\0', '') : '';
+};
+
+function email(body: unknown) {
+  const value = field(body, 'email').trim().toLowerCase();
+  if (value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+    throw new BadRequestException('Введіть правильну електронну пошту');
+  return value;
+}
+
+export function parseLogin(body: unknown) {
+  const password = field(body, 'password');
+  if (!password) throw new BadRequestException('Введіть пароль');
+  if (password.length > PASSWORD_MAX)
+    throw new BadRequestException('Неправильна пошта або пароль');
+  return { email: email(body), password };
+}
+
+export function parseRegister(body: unknown) {
+  const name = field(body, 'name').trim();
+  if (!name) throw new BadRequestException("Введіть ім'я");
+  if (name.length > 100)
+    throw new BadRequestException("Ім'я: не більше 100 символів");
+  const password = field(body, 'password');
+  if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX)
+    throw new BadRequestException(
+      `Пароль: від ${PASSWORD_MIN} до ${PASSWORD_MAX} символів`,
+    );
+  return { name, email: email(body), password };
+}

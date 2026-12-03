@@ -1,0 +1,69 @@
+// Початковий каталог. Моделі й текстури малює редактор, тому адреси мають
+// вигляд procedural://<назва>?colors=<варіанти>.
+type Category = 'furniture' | 'door' | 'window' | 'decor';
+type Surface = 'floor' | 'wall' | 'ceiling';
+type Unit = 'm2' | 'roll' | 'liter' | 'pack';
+
+const item = (
+  id: string,
+  name: string,
+  category: Category,
+  width: number,
+  depth: number,
+  height: number,
+) => ({ id, name, category, width, depth, height, model_url: `procedural://${id}` });
+
+export const CATALOG_ITEMS = [
+  item('sofa', 'Диван', 'furniture', 180, 90, 80),
+  item('armchair', 'Крісло', 'furniture', 75, 80, 85),
+  item('coffee-table', 'Журнальний стіл', 'furniture', 100, 50, 40),
+  item('tv-stand', 'Тумба під ТВ', 'furniture', 140, 40, 50),
+  item('bed', 'Ліжко', 'furniture', 160, 200, 60),
+  item('wardrobe', 'Шафа', 'furniture', 120, 60, 200),
+  item('nightstand', 'Приліжкова тумба', 'furniture', 45, 40, 50),
+  item('dresser', 'Комод', 'furniture', 100, 45, 85),
+  item('dining-table', 'Обідній стіл', 'furniture', 140, 80, 75),
+  item('chair', 'Стілець', 'furniture', 45, 50, 90),
+  item('kitchen', 'Кухонний гарнітур', 'furniture', 240, 60, 90),
+  item('bar-stool', 'Барний стілець', 'furniture', 40, 40, 105),
+  item('bookshelf', 'Книжкова полиця', 'furniture', 80, 30, 180),
+  item('floor-lamp', 'Торшер', 'decor', 40, 40, 160),
+  item('plant', 'Рослина', 'decor', 50, 50, 120),
+  item('rug', 'Килим', 'decor', 200, 140, 2),
+  item('door-single', 'Двері одинарні', 'door', 90, 10, 210),
+  item('door-double', 'Двері подвійні', 'door', 140, 10, 210),
+  item('window-single', 'Вікно', 'window', 120, 10, 140),
+  item('window-wide', 'Вікно широке', 'window', 180, 10, 140),
+];
+
+const material = (
+  id: string,
+  name: string,
+  surface_type: Surface,
+  unit: Unit,
+  coverage_per_unit: number,
+  price_per_unit: number | null,
+  pattern: string,
+  colors: string,
+) => ({
+  id,
+  name,
+  surface_type,
+  unit,
+  coverage_per_unit,
+  price_per_unit,
+  texture_url: `procedural://${pattern}?colors=${colors}`,
+});
+
+export const MATERIALS = [
+  material('laminate', 'Ламінат', 'floor', 'pack', 2.2, 836, 'planks', 'c9a479,a77f58,d8c4a6,8d8378'),
+  material('parquet', 'Паркет дубовий', 'floor', 'm2', 1, 1250, 'parquet', 'b07f4f,8a5f3c,cfa776'),
+  material('floor-tile', 'Керамограніт', 'floor', 'm2', 1, 890, 'tile', 'a9adb3,d8d4cc,6b6e75'),
+  material('carpet', 'Ковролін', 'floor', 'm2', 1, 420, 'carpet', 'bfc3cb,b9a88f,8b93a8'),
+  material('microcement', 'Мікроцемент', 'floor', 'm2', 1, null, 'concrete', 'b5b3ae,8f8e8b'),
+  material('wall-paint', 'Фарба для стін', 'wall', 'liter', 10, 310, 'plain', 'f1ece2,ffffff,cfd8d2,d5cfe8,e9d3c4'),
+  material('wallpaper', 'Шпалери флізелінові', 'wall', 'roll', 5.3, 620, 'wallpaper', 'd8cfe6,e6dccb,c8d6d0'),
+  material('wall-tile', 'Плитка керамічна', 'wall', 'm2', 1, 540, 'tile', 'e4eaec,c3d3d6,e9dfd2'),
+  material('ceiling-paint', 'Фарба для стелі', 'ceiling', 'liter', 10, 285, 'plain', 'fafafa,f3efe6'),
+  material('ceiling-panel', 'Стельові плити', 'ceiling', 'pack', 2, 260, 'tile', 'f0f0f0,e5e2db'),
+];
