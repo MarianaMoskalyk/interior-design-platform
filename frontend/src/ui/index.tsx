@@ -15,7 +15,7 @@ const VARIANTS = {
   outline:
     "bg-surface border border-line text-ink enabled:hover:border-accent-line enabled:hover:bg-accent-soft",
   brand:
-    "bg-linear-to-r from-brand-from to-brand-to text-white enabled:hover:brightness-110",
+    "bg-accent-strong text-white enabled:hover:brightness-110",
   danger: "bg-danger text-white enabled:hover:brightness-110",
 };
 

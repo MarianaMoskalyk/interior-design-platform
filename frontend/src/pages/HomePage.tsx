@@ -61,7 +61,7 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
 ];
 
 const PRIMARY =
-  "inline-flex items-center justify-center gap-2.5 rounded-control bg-linear-to-r from-brand-from to-brand-to text-white font-semibold whitespace-nowrap transition hover:brightness-110";
+  "inline-flex items-center justify-center gap-2.5 rounded-control bg-accent-strong text-white font-semibold whitespace-nowrap transition hover:brightness-110";
 
 /** Приклад кімнати зі справжнім розрахунком. */
 function Demo() {
