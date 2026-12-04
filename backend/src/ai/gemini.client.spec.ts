@@ -41,7 +41,9 @@ describe('GeminiClient', () => {
   });
 
   it('без ключа не звертається до мережі', async () => {
+    expect(client.isConfigured()).toBe(true);
     vi.stubEnv('GEMINI_API_KEY', ' ');
+    expect(client.isConfigured()).toBe(false);
     const f = reply(200);
     vi.stubGlobal('fetch', f);
     await expect(client.ask('s', 'p')).rejects.toThrow('не налаштовано');

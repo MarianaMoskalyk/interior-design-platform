@@ -2,82 +2,36 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useParams } from "react-router-dom";
 import { Send, Sparkles, X } from "lucide-react";
-import { ApiError, api } from "../api/client";
+import { IDEAS, PROMPT_MAX, useAdvice, useAiStatus } from "../ai/useAdvice";
 import { saveBeforeLeave, useSync } from "../store/projectSync";
 import { IconButton } from "../ui";
-
-interface Advice {
-  id: string;
-  prompt: string;
-  response: string;
-}
-
-const AI_TIMEOUT_MS = 40_000; // сервер чекає на AI до 30 с
-const PROMPT_MAX = 1000;
-const IDEAS = [
-  "Як краще розставити меблі?",
-  "Які кольори підійдуть для цієї кімнати?",
-  "Як зменшити вартість матеріалів?",
-];
-
-const problem = (e: unknown) =>
-  e instanceof ApiError ? e.message : "Порадник недоступний";
 
 export default function AiPanel({ onClose }: { onClose: () => void }) {
   const { id = "" } = useParams();
   const local = useSync((s) => s.save === "local");
-  const [items, setItems] = useState<Advice[]>([]);
+  const configured = useAiStatus();
+  const off = local || configured === false;
+  // AI бачить збережену кімнату, тому спершу зберігаємо зміни.
+  const { items, pending, error, ask } = useAdvice(
+    id,
+    !off,
+    saveBeforeLeave,
+  );
   const [text, setText] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  const path = `/projects/${encodeURIComponent(id)}/ai-advice`;
-
-  useEffect(() => {
-    if (local) return;
-    let active = true;
-    api<Advice[]>(path).then(
-      (list) => {
-        if (!active) return;
-        // Відповідь могла прийти раніше за історію.
-        setItems((now) => [
-          ...list,
-          ...now.filter((n) => !list.some((l) => l.id === n.id)),
-        ]);
-      },
-      (e: unknown) => active && setError(problem(e)),
-    );
-    return () => {
-      active = false;
-    };
-  }, [path, local]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [items, pending, error]);
 
-  const ask = async (prompt: string) => {
-    if (!prompt || pending !== null) return;
-    setPending(prompt);
-    setError(null);
-    try {
-      // AI бачить збережену кімнату, тому спершу зберігаємо зміни.
-      if (!(await saveBeforeLeave()))
-        throw new ApiError("offline", "Спершу потрібно зберегти проєкт");
-      const advice = await api<Advice>(path, "POST", { prompt }, AI_TIMEOUT_MS);
-      setItems((list) => [...list, advice]);
-      setText("");
-    } catch (e) {
-      setText(prompt);
-      setError(problem(e));
-    } finally {
-      setPending(null);
-    }
+  const send = async (prompt: string) => {
+    setText("");
+    if (!(await ask(prompt))) setText(prompt);
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void ask(text.trim());
+    void send(text.trim());
   };
 
   return (
@@ -101,15 +55,17 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
         <p className="text-ink-2">
           {local
             ? "Порадник працює лише тоді, коли проєкт збережено на сервері. Редактор доступний і без нього."
-            : "Порадник бачить розміри кімнати, меблі, двері, вікна й матеріали. AI може помилятися, тож перевіряйте поради."}
+            : configured === false
+              ? "AI ще не підключено: на сервер потрібно додати ключ Gemini. Редактор працює як завжди."
+              : "Порадник бачить розміри кімнати, меблі, двері, вікна й матеріали. AI може помилятися, тож перевіряйте поради."}
         </p>
-        {!local && !items.length && pending === null && (
+        {!off && !items.length && pending === null && (
           <div className="flex flex-col items-start gap-1.5">
             {IDEAS.map((idea) => (
               <button
                 key={idea}
                 type="button"
-                onClick={() => void ask(idea)}
+                onClick={() => void send(idea)}
                 className="px-3 py-1.5 rounded-control border border-line text-left hover:border-accent-line hover:bg-accent-soft"
               >
                 {idea}
@@ -146,7 +102,7 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
 
       <form onSubmit={submit} className="p-3 border-t border-line flex gap-2">
         <input
-          disabled={local}
+          disabled={off}
           aria-label="Запит до AI"
           placeholder="Напишіть запитання…"
           maxLength={PROMPT_MAX}
@@ -157,7 +113,7 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
         <IconButton
           type="submit"
           label="Надіслати"
-          disabled={local || pending !== null || !text.trim()}
+          disabled={off || pending !== null || !text.trim()}
         >
           <Send size={17} />
         </IconButton>

@@ -18,32 +18,21 @@ import { logout, useAuth } from "../store/auth";
 import { Button, Logo } from "../ui";
 import { Menu } from "../ui/Menu";
 
-type Section = "projects" | "estimate" | "catalog" | "settings";
-const SECTIONS: { id: Section; to: string; label: string; icon: LucideIcon }[] = [
+type Section = "projects" | "estimate" | "catalog" | "ai" | "settings";
+const SECTIONS: {
+  id: Section;
+  to: string;
+  label: string;
+  /** Для нижньої панелі на телефоні. */
+  short?: string;
+  icon: LucideIcon;
+}[] = [
   { id: "projects", to: "/dashboard", label: "Проєкти", icon: Folder },
   { id: "estimate", to: "/estimate", label: "Кошторис", icon: ReceiptText },
   { id: "catalog", to: "/catalog", label: "Каталог", icon: LayoutGrid },
+  { id: "ai", to: "/ai", label: "AI-помічник", short: "AI", icon: Sparkles },
 ];
 
-// Ці сторінки ще не зроблено: показуємо їх неактивними.
-const SOON: { label: string; short: string; icon: LucideIcon }[] = [
-  { label: "AI-помічник", short: "AI", icon: Sparkles },
-];
-
-function SoonItem({ label, icon: Icon }: { label: string; icon: LucideIcon }) {
-  return (
-    <button
-      type="button"
-      disabled
-      title="Скоро"
-      className="w-full h-11 px-3.5 flex items-center gap-3.5 rounded-control text-[14px] text-ink-3 cursor-not-allowed"
-    >
-      <Icon size={19} />
-      {label}
-      <span className="ml-auto text-[11px]">скоро</span>
-    </button>
-  );
-}
 
 function AccountMenu({
   trigger,
@@ -162,9 +151,6 @@ export default function AppShell({
               <Icon size={19} /> {label}
             </Link>
           ))}
-          {SOON.map((s) => (
-            <SoonItem key={s.label} {...s} />
-          ))}
         </nav>
         <div className="mt-auto pt-6">
           <Link
@@ -231,7 +217,7 @@ export default function AppShell({
           aria-label="Розділи"
           className="lg:hidden print:hidden shrink-0 grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)]"
         >
-          {SECTIONS.map(({ id, to, label, icon: Icon }) => (
+          {SECTIONS.map(({ id, to, label, short, icon: Icon }) => (
             <Link
               key={id}
               to={to}
@@ -240,19 +226,8 @@ export default function AppShell({
                 id === active ? "font-semibold text-accent-strong" : "text-ink-2"
               }`}
             >
-              <Icon size={20} /> {label}
+              <Icon size={20} /> {short ?? label}
             </Link>
-          ))}
-          {SOON.map(({ label, short, icon: Icon }) => (
-            <button
-              key={label}
-              type="button"
-              disabled
-              title="Скоро"
-              className="h-14 flex flex-col items-center justify-center gap-0.5 text-[11px] text-ink-3 opacity-60"
-            >
-              <Icon size={20} /> {short}
-            </button>
           ))}
           <AccountMenu
             up

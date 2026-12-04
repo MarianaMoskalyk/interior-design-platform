@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AdviceController } from './ai/advice.controller.js';
+import { AiStatusController } from './ai/ai-status.controller.js';
 import { AdviceService } from './ai/advice.service.js';
 import { GeminiClient } from './ai/gemini.client.js';
 import { AuthController } from './auth/auth.controller.js';
@@ -36,6 +37,7 @@ import { ProjectsService } from './projects/projects.service.js';
     ProjectsController,
     SharedController,
     AdviceController,
+    AiStatusController,
   ],
   providers: [
     PrismaService,

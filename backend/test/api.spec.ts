@@ -21,6 +21,7 @@ import { oldScene, validProject } from './fixture.js';
 let app: NestExpressApplication;
 let prisma: PrismaService;
 // Справжній AI у тестах не викликається.
+let aiOn = false;
 const askAi = vi.fn<(system: string, prompt: string) => Promise<string>>();
 const ME = { name: 'Оля', email: 'me@example.com', password: 'test-pass-1' };
 const anonymous = () => request(app.getHttpServer());
@@ -32,7 +33,7 @@ beforeAll(async () => {
     imports: [AppModule],
   })
     .overrideProvider(GeminiClient)
-    .useValue({ ask: askAi })
+    .useValue({ ask: askAi, isConfigured: () => aiOn })
     .compile();
   app = module.createNestApplication<NestExpressApplication>({
     bodyParser: false,
@@ -304,6 +305,18 @@ describe('посилання для перегляду', () => {
 });
 
 describe('AI-порадник', () => {
+  it('каже, чи підключено AI, і не видає ключ', async () => {
+    await anonymous().get('/api/ai/status').expect(401);
+    expect((await http().get('/api/ai/status').expect(200)).body).toEqual({
+      configured: false,
+    });
+    aiOn = true;
+    expect((await http().get('/api/ai/status').expect(200)).body).toEqual({
+      configured: true,
+    });
+    aiOn = false;
+  });
+
   const path = (id: string) => `/api/projects/${id}/ai-advice`;
 
   it('описує кімнату, відповідає й зберігає історію', async () => {

@@ -14,6 +14,10 @@ interface GeminiReply {
 export class GeminiClient {
   private readonly logger = new Logger('Gemini');
 
+  isConfigured() {
+    return !!process.env.GEMINI_API_KEY?.trim();
+  }
+
   async ask(system: string, prompt: string): Promise<string> {
     const key = process.env.GEMINI_API_KEY?.trim();
     if (!key) throw new HttpException('AI-порадник ще не налаштовано', 503);
