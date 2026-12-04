@@ -1,11 +1,28 @@
 // Чиста геометрія сцени: без React і Three.js, щоб легко тестувати.
-// Координати плану — у сантиметрах від лівого верхнього кута кімнати
-// (x праворуч уздовж довжини, y вниз уздовж ширини). Поворот — у градусах
-// за годинниковою стрілкою, якщо дивитися зверху.
+// Координати плану — у сантиметрах (x праворуч, y вниз), спільні для всіх
+// кімнат. Поворот — у градусах за годинниковою стрілкою, якщо дивитися зверху.
+import {
+  boundsOf,
+  contains,
+  distanceTo,
+  edgeOf,
+  edgesOf,
+  gapToEdge,
+  innerPoint,
+  nearestOnWalls,
+  round1,
+  shapeInside,
+  signedArea,
+} from "./polygon";
+import type { Point, Vec } from "./polygon";
 
-export interface RoomDimensions {
-  length: number; // м, вздовж осі X
-  width: number; // м, вздовж осі Y плану (Z у 3D)
+export type { Point };
+
+/** Кімната; стіна номер i йде від кута i до наступного. */
+export interface RoomShape {
+  id: string;
+  name: string;
+  points: Point[];
   height: number; // м
 }
 
@@ -21,13 +38,32 @@ export interface SceneObject {
   height: number; // см
 }
 
+/** Прямокутник із кутом у (x, y), см. */
+export const rectangle = (
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): Point[] => [
+  { x, y },
+  { x: x + w, y },
+  { x: x + w, y: y + h },
+  { x, y: y + h },
+];
+
+/** Площа підлоги, м². */
+export const roomArea = (room: Pick<RoomShape, "points">) =>
+  signedArea(room.points) / 10_000;
+
 export const normalizeAngle = (deg: number) => {
   const a = Math.round((((deg % 360) + 360) % 360) * 10) / 10;
   return a === 360 ? 0 : a;
 };
 
 /** Половини габаритів об'єкта з урахуванням повороту (см). */
-export function halfExtents(o: Pick<SceneObject, "width" | "depth" | "rotation">) {
+export function halfExtents(
+  o: Pick<SceneObject, "width" | "depth" | "rotation">,
+) {
   const a = (o.rotation * Math.PI) / 180;
   const c = Math.abs(Math.cos(a));
   const s = Math.abs(Math.sin(a));
@@ -37,28 +73,104 @@ export function halfExtents(o: Pick<SceneObject, "width" | "depth" | "rotation">
   };
 }
 
-const clampAxis = (v: number, half: number, size: number) =>
-  half * 2 >= size ? size / 2 : Math.min(Math.max(v, half), size - half);
-
-const round1 = (v: number) => Math.round(v * 10) / 10;
-
-/** Повертає об'єкт у межі кімнати (альтернатива 3а, табл. 1.15). */
-export function clampToRoom<T extends SceneObject>(o: T, room: RoomDimensions): T {
-  const { hx, hy } = halfExtents(o);
-  return {
-    ...o,
-    x: round1(clampAxis(o.x, hx, room.length * 100)),
-    y: round1(clampAxis(o.y, hy, room.width * 100)),
-  };
+export function transform(
+  points: Vec[],
+  x: number,
+  y: number,
+  deg: number,
+): Vec[] {
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return points.map(([px, py]) => [x + px * c - py * s, y + px * s + py * c]);
 }
 
-// --- План (см) <-> світ Three.js (м, центр кімнати в нулі) ---
-export const toWorld = (x: number, y: number, room: RoomDimensions) =>
-  [x / 100 - room.length / 2, y / 100 - room.width / 2] as const;
+/** Чотири кути об'єкта на плані. */
+export const footprint = (o: SceneObject) => {
+  const w = o.width / 2;
+  const d = o.depth / 2;
+  return transform(
+    [
+      [-w, -d],
+      [w, -d],
+      [w, d],
+      [-w, d],
+    ],
+    o.x,
+    o.y,
+    o.rotation,
+  );
+};
 
-export const toPlan = (wx: number, wz: number, room: RoomDimensions) => ({
-  x: (wx + room.length / 2) * 100,
-  y: (wz + room.width / 2) * 100,
+// --- Об'єкти в кімнатах ---
+
+export const roomAt = <R extends RoomShape>(rooms: R[], p: Point) =>
+  rooms.find((r) => contains(r.points, p));
+
+/** Кімната, у якій стоїть точка, або найближча до неї. */
+export const ownerRoom = <R extends RoomShape>(rooms: R[], p: Point): R =>
+  roomAt(rooms, p) ??
+  rooms.reduce((a, b) =>
+    distanceTo(b.points, p) < distanceTo(a.points, p) ? b : a,
+  );
+
+/** Відсуває об'єкт від стін (альтернатива 3а, табл. 1.15). null — не поміщається. */
+export function settle<T extends SceneObject>(o: T, points: Point[]): T | null {
+  let { x, y } = o;
+  if (!contains(points, o)) ({ x, y } = nearestOnWalls(points, o).point);
+  const edges = edgesOf(points);
+  for (let i = 0; i < 12; i++) {
+    let moved = false;
+    for (const e of edges) {
+      const gap = gapToEdge(e, footprint({ ...o, x, y }));
+      if (!gap || gap.min > -0.01 || gap.max <= 0.01) continue;
+      x -= e.nx * gap.min;
+      y -= e.ny * gap.min;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  const next = { ...o, x: round1(x), y: round1(y) };
+  return contains(points, next) && shapeInside(points, footprint(next))
+    ? next
+    : null;
+}
+
+/** Точки кімнати за сіткою, від найближчих до center. */
+function gridPoints(points: Point[], center: Point) {
+  const b = boundsOf(points);
+  const list: Point[] = [];
+  for (let x = b.minX; x <= b.maxX; x += 25)
+    for (let y = b.minY; y <= b.maxY; y += 25)
+      if (contains(points, { x, y })) list.push({ x, y });
+  const d = (p: Point) => Math.hypot(p.x - center.x, p.y - center.y);
+  return list.sort((p, q) => d(p) - d(q));
+}
+
+/** Найближче місце в кімнаті, де об'єкт поміщається. */
+export function nearestSpot<T extends SceneObject>(
+  o: T,
+  points: Point[],
+): T | null {
+  const here = settle(o, points);
+  if (here) return here.x === o.x && here.y === o.y ? o : here;
+  const b = boundsOf(points);
+  if (Math.max(o.width, o.depth) > Math.hypot(b.width, b.height)) return null;
+  for (const p of gridPoints(points, o)) {
+    const next = settle({ ...o, ...p }, points);
+    if (next) return next;
+  }
+  return null;
+}
+
+export const objectFits = (o: SceneObject, room: RoomShape) =>
+  o.height <= room.height * 100 + 0.05 && nearestSpot(o, room.points) !== null;
+
+// --- План (см) <-> світ Three.js (м) ---
+export const toWorld = (x: number, y: number) => [x / 100, y / 100] as const;
+export const toPlan = (wx: number, wz: number) => ({
+  x: wx * 100,
+  y: wz * 100,
 });
 
 export const rotationToYaw = (deg: number) => (-deg * Math.PI) / 180;
@@ -66,17 +178,19 @@ export const yawToRotation = (yaw: number) =>
   normalizeAngle((-yaw * 180) / Math.PI);
 
 // --- Двері й вікна ---
-export type Wall = "north" | "east" | "south" | "west";
-export const WALLS: Wall[] = ["north", "east", "south", "west"];
+export interface WallPlace {
+  roomId: string;
+  /** Номер стіни кімнати. */
+  edge: number;
+  /** Відстань від початку стіни, см. */
+  offset: number;
+}
 
-export interface Opening {
+export interface Opening extends WallPlace {
   id: string;
   itemId: string;
   name: string;
   kind: "door" | "window";
-  wall: Wall;
-  /** Центр прорізу від лівого (північна/південна) чи верхнього кута, см. */
-  offset: number;
   width: number; // см
   height: number; // см
   sill: number; // висота низу над підлогою, см
@@ -85,20 +199,70 @@ export interface Opening {
 
 export const isDoubleDoor = (widthCm: number) => widthCm > 110;
 
-export const isHorizontal = (wall: Wall) => wall === "north" || wall === "south";
+const clampAxis = (v: number, half: number, size: number) =>
+  half * 2 >= size ? size / 2 : Math.min(Math.max(v, half), size - half);
 
-/** Довжина стіни, см. */
-export const wallLength = (wall: Wall, room: RoomDimensions) =>
-  (isHorizontal(wall) ? room.length : room.width) * 100;
+/** Стіна, на якій стоїть проріз. */
+export function edgeAt(
+  place: Pick<WallPlace, "roomId" | "edge">,
+  rooms: RoomShape[],
+) {
+  const room = rooms.find((r) => r.id === place.roomId)!;
+  return edgeOf(room.points, place.edge);
+}
 
-/** Чи поміщається проріз у стіну за розмірами (без сусідів). */
-export const openingFits = (o: Opening, room: RoomDimensions) =>
-  o.width <= wallLength(o.wall, room) + 0.05 &&
-  o.sill + o.height <= room.height * 100 + 0.05;
+/** Точка на внутрішній грані стіни (см) та поворот: локальна +Y — у кімнату. */
+export function wallAnchor(place: WallPlace, rooms: RoomShape[]) {
+  const e = edgeAt(place, rooms);
+  return {
+    x: e.a.x + e.tx * place.offset,
+    y: e.a.y + e.ty * place.offset,
+    rotation: (Math.atan2(e.ty, e.tx) * 180) / Math.PI,
+  };
+}
 
-export const openingsOverlap = (a: Opening, b: Opening) =>
-  a.wall === b.wall &&
-  Math.abs(a.offset - b.offset) < (a.width + b.width) / 2 - 0.1;
+const SHARED_WALL_CM = 20; // кімнати, ближчі за це, мають спільну стіну
+
+/** Отвір у стіні: власний або пробитий із сусідньої кімнати. */
+export interface Hole {
+  opening: Opening;
+  from: number; // см від початку стіни
+  to: number;
+}
+
+export function holesIn(
+  room: RoomShape,
+  edge: number,
+  openings: Opening[],
+  rooms: RoomShape[],
+): Hole[] {
+  const e = edgeOf(room.points, edge);
+  const holes: Hole[] = [];
+  for (const opening of openings) {
+    const half = opening.width / 2;
+    let at = opening.offset;
+    if (opening.roomId === room.id) {
+      if (opening.edge !== edge) continue;
+    } else {
+      const other = rooms.find((r) => r.id === opening.roomId);
+      if (!other) continue;
+      const f = edgeOf(other.points, opening.edge);
+      if (e.tx * f.tx + e.ty * f.ty > -0.9995) continue;
+      const x = f.a.x + f.tx * opening.offset - e.a.x;
+      const y = f.a.y + f.ty * opening.offset - e.a.y;
+      const depth = x * e.nx + y * e.ny;
+      if (depth > 0.5 || depth < -SHARED_WALL_CM) continue;
+      at = x * e.tx + y * e.ty;
+      if (at + half < 1 || at - half > e.length - 1) continue;
+    }
+    holes.push({
+      opening,
+      from: Math.max(0, at - half),
+      to: Math.min(e.length, at + half),
+    });
+  }
+  return holes.sort((a, b) => a.from - b.from);
+}
 
 /**
  * Найближче вільне місце на тій самій стіні. null — місця немає.
@@ -107,55 +271,51 @@ export const openingsOverlap = (a: Opening, b: Opening) =>
 export function placeOpening(
   o: Opening,
   others: Opening[],
-  room: RoomDimensions,
+  rooms: RoomShape[],
 ): Opening | null {
-  if (!openingFits(o, room)) return null;
-  const len = wallLength(o.wall, room);
-  const near = others.filter((x) => x.id !== o.id && x.wall === o.wall);
+  const room = rooms.find((r) => r.id === o.roomId);
+  if (!room || !room.points[o.edge]) return null;
+  const len = edgeOf(room.points, o.edge).length;
+  if (o.width > len + 0.05 || o.sill + o.height > room.height * 100 + 0.05)
+    return null;
+  const busy = holesIn(
+    room,
+    o.edge,
+    others.filter((x) => x.id !== o.id),
+    rooms,
+  );
+  const half = o.width / 2;
   const candidates = [
     o.offset,
-    ...near.flatMap((x) => {
-      const gap = (x.width + o.width) / 2;
-      return [x.offset - gap, x.offset + gap];
-    }),
+    ...busy.flatMap((h) => [h.from - half, h.to + half]),
   ]
-    .map((offset) => clampAxis(offset, o.width / 2, len))
+    .map((offset) => clampAxis(offset, half, len))
     .sort((a, b) => Math.abs(a - o.offset) - Math.abs(b - o.offset));
-  for (const offset of candidates) {
-    const next = { ...o, offset: round1(offset) };
-    if (!near.some((x) => openingsOverlap(next, x))) return next;
-  }
+  for (const offset of candidates)
+    if (
+      !busy.some(
+        (h) => offset + half > h.from + 0.1 && offset - half < h.to - 0.1,
+      )
+    )
+      return { ...o, offset: round1(offset) };
   return null;
 }
 
 /** Найближча до точки плану стіна й місце на ній. */
-export function nearestWall(x: number, y: number, room: RoomDimensions) {
-  const L = room.length * 100;
-  const W = room.width * 100;
-  const d: Record<Wall, number> = {
-    north: Math.abs(y),
-    south: Math.abs(W - y),
-    west: Math.abs(x),
-    east: Math.abs(L - x),
-  };
-  const wall = WALLS.reduce((a, b) => (d[b] < d[a] ? b : a));
-  return { wall, offset: isHorizontal(wall) ? x : y };
-}
-
-/** Точка на внутрішній грані стіни (см) та поворот: локальна +Y — у кімнату. */
-export function wallAnchor(wall: Wall, offset: number, room: RoomDimensions) {
-  const L = room.length * 100;
-  const W = room.width * 100;
-  switch (wall) {
-    case "north":
-      return { x: offset, y: 0, rotation: 0 };
-    case "south":
-      return { x: offset, y: W, rotation: 180 };
-    case "west":
-      return { x: 0, y: offset, rotation: 270 };
-    case "east":
-      return { x: L, y: offset, rotation: 90 };
+export function nearestWall(p: Point, rooms: RoomShape[]): WallPlace {
+  // Якщо точка в кімнаті, шукаємо лише її стіни.
+  const inside = roomAt(rooms, p);
+  let best: WallPlace | null = null;
+  let min = Infinity;
+  for (const room of inside ? [inside] : rooms) {
+    const { edge, point, distance } = nearestOnWalls(room.points, p);
+    if (best && distance >= min) continue;
+    const { a } = edgeOf(room.points, edge);
+    const offset = Math.hypot(point.x - a.x, point.y - a.y);
+    best = { roomId: room.id, edge, offset };
+    min = distance;
   }
+  return best!;
 }
 
 // --- Вільне місце для нового об'єкта ---
@@ -170,34 +330,18 @@ export function boxesOverlap(a: SceneObject, b: SceneObject) {
   );
 }
 
-export function objectFits(o: SceneObject, room: RoomDimensions) {
-  const { hx, hy } = halfExtents(o);
-  const eps = 0.05;
-  return (
-    hx * 2 <= room.length * 100 + eps &&
-    hy * 2 <= room.width * 100 + eps &&
-    o.height <= room.height * 100 + eps
-  );
-}
-
 export function findFreeSpot<T extends SceneObject>(
   o: T,
   objects: SceneObject[],
-  room: RoomDimensions,
-): T {
-  const L = room.length * 100;
-  const W = room.width * 100;
+  room: RoomShape,
+): T | null {
   const blockers = isFlat(o) ? [] : objects.filter((b) => !isFlat(b));
-  const points: [number, number][] = [];
-  for (let x = 0; x <= L; x += 25)
-    for (let y = 0; y <= W; y += 25) points.push([x, y]);
-  const dist = ([x, y]: [number, number]) => Math.hypot(x - L / 2, y - W / 2);
-  points.sort((a, b) => dist(a) - dist(b));
-  for (const [x, y] of points) {
-    const next = clampToRoom({ ...o, x, y }, room);
-    if (!blockers.some((b) => boxesOverlap(next, b))) return next;
+  const center = innerPoint(room.points);
+  for (const p of [center, ...gridPoints(room.points, center)]) {
+    const next = settle({ ...o, ...p }, room.points);
+    if (next && !blockers.some((b) => boxesOverlap(next, b))) return next;
   }
-  return clampToRoom({ ...o, x: L / 2, y: W / 2 }, room);
+  return nearestSpot({ ...o, ...center }, room.points);
 }
 
 // --- Прилипання ---
@@ -205,27 +349,40 @@ export const GRID_CM = 10;
 export const WALL_SNAP_CM = 15;
 export const ANGLE_SNAP = 15;
 
-const toGrid = (v: number) => Math.round(v / GRID_CM) * GRID_CM;
+export const toGrid = (v: number) => Math.round(v / GRID_CM) * GRID_CM;
 
 /** Край, ближчий до стіни за WALL_SNAP_CM, стає впритул; інакше — до сітки. */
-function snapAxis(v: number, half: number, size: number) {
-  const start = Math.abs(v - half);
-  const end = Math.abs(size - half - v);
+export function snapPosition(o: SceneObject, points: Point[]) {
+  let { x, y } = o;
+  let lockX = false;
+  let lockY = false;
+  const edges = edgesOf(points)
+    .map((e) => ({ e, gap: gapToEdge(e, footprint(o)) }))
+    .filter(({ gap }) => gap && gap.max > 0)
+    .sort((a, b) => Math.abs(a.gap!.min) - Math.abs(b.gap!.min));
+  for (const { e } of edges) {
+    const gap = gapToEdge(e, footprint({ ...o, x, y }));
+    if (!gap || Math.abs(gap.min) > WALL_SNAP_CM) continue;
+    const alongY = Math.abs(e.nx) > 0.999;
+    const alongX = Math.abs(e.ny) > 0.999;
+    if (alongY ? lockX : alongX ? lockY : lockX || lockY) continue;
+    x -= e.nx * gap.min;
+    y -= e.ny * gap.min;
+    lockX ||= !alongX;
+    lockY ||= !alongY;
+  }
+  return { x: lockX ? x : toGrid(x), y: lockY ? y : toGrid(y) };
+}
+
+export function snapOffset(o: Opening, rooms: RoomShape[]) {
+  const { length } = edgeAt(o, rooms);
+  const half = o.width / 2;
+  const start = Math.abs(o.offset - half);
+  const end = Math.abs(length - half - o.offset);
   if (Math.min(start, end) <= WALL_SNAP_CM)
-    return start <= end ? half : size - half;
-  return toGrid(v);
+    return start <= end ? half : length - half;
+  return toGrid(o.offset);
 }
-
-export function snapPosition(o: SceneObject, room: RoomDimensions) {
-  const { hx, hy } = halfExtents(o);
-  return {
-    x: snapAxis(o.x, hx, room.length * 100),
-    y: snapAxis(o.y, hy, room.width * 100),
-  };
-}
-
-export const snapOffset = (o: Opening, room: RoomDimensions) =>
-  snapAxis(o.offset, o.width / 2, wallLength(o.wall, room));
 
 export const snapAngle = (deg: number) =>
   normalizeAngle(Math.round(deg / ANGLE_SNAP) * ANGLE_SNAP);

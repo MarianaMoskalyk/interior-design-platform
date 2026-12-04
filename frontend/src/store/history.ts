@@ -11,17 +11,15 @@ let restoring = false;
 let action: { base: SceneSlice } | null = null;
 
 const snapshot = (s: SceneSlice): SceneSlice => ({
-  dimensions: s.dimensions,
+  rooms: s.rooms,
   objects: s.objects,
   openings: s.openings,
-  surfaces: s.surfaces,
 });
 
 const sameRefs = (a: SceneSlice, b: SceneSlice) =>
-  a.dimensions === b.dimensions &&
+  a.rooms === b.rooms &&
   a.objects === b.objects &&
-  a.openings === b.openings &&
-  a.surfaces === b.surfaces;
+  a.openings === b.openings;
 
 const sameValue = (a: SceneSlice, b: SceneSlice) =>
   JSON.stringify(snapshot(a)) === JSON.stringify(snapshot(b));
@@ -59,7 +57,7 @@ export function endAction() {
 }
 
 function restore(target: SceneSlice) {
-  const { selectedId } = useRoomStore.getState();
+  const { selectedId, activeRoomId } = useRoomStore.getState();
   const exists = [...target.objects, ...target.openings].some(
     (o) => o.id === selectedId,
   );
@@ -67,6 +65,10 @@ function restore(target: SceneSlice) {
   useRoomStore.setState({
     ...target,
     selectedId: exists ? selectedId : null,
+    activeRoomId: target.rooms.some((r) => r.id === activeRoomId)
+      ? activeRoomId
+      : target.rooms[0].id,
+    part: null, // номери стін могли змінитися
     notice: null,
   });
   restoring = false;

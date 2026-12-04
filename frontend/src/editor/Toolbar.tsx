@@ -16,7 +16,9 @@ export default function Toolbar({ view }: { view: ViewMode }) {
   const setTool = useRoomStore((s) => s.setTool);
   const showAllWalls = useRoomStore((s) => s.showAllWalls);
   const toggleWalls = useRoomStore((s) => s.toggleWalls);
-  const hasSelection = useRoomStore((s) => s.selectedId !== null);
+  const hasSelection = useRoomStore(
+    (s) => s.selectedId !== null || s.part?.kind === "corner",
+  );
   const removeSelected = useRoomStore((s) => s.removeSelected);
   const snap = useRoomStore((s) => s.snap);
   const toggleSnap = useRoomStore((s) => s.toggleSnap);

@@ -10,9 +10,9 @@ it.each(TEMPLATES.map((t) => [t.title, t] as const))(
     const scene = parseProject(JSON.parse(JSON.stringify(template.build())))!;
     expect(scene).not.toBeNull();
     expect(
-      findIssues(scene.dimensions, scene.objects, scene.openings),
+      findIssues(scene.rooms, scene.objects, scene.openings),
     ).toEqual([]);
     for (const o of scene.objects)
-      expect(objectFits(o, scene.dimensions)).toBe(true);
+      expect(objectFits(o, scene.rooms[0])).toBe(true);
   },
 );

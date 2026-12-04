@@ -1,13 +1,23 @@
 import { BadRequestException } from '@nestjs/common';
+import {
+  LIMITS,
+  bounds,
+  distance,
+  edge,
+  roomsGap,
+  shapeProblem,
+  signedArea,
+} from './room-geometry.js';
+import type { Point } from './room-geometry.js';
 
 // Перевірка проєкту перед записом у базу. Зайві поля відкидаємо.
 export const SURFACES = ['floor', 'wall', 'ceiling'] as const;
 export type Surface = (typeof SURFACES)[number];
-const WALLS = ['north', 'east', 'south', 'west'] as const;
 
 const MAX_ITEMS = 500;
 const ROOM_MIN = 1;
 const ROOM_MAX = 20;
+const COORD_MAX = 100_000;
 const EPS = 0.1; // см, запас на округлення
 
 function fail(message: string): never {
@@ -57,19 +67,72 @@ function oneOf<T extends string>(
   return value as T;
 }
 
-function roomSize(value: unknown, what: string) {
-  const n = number(value, what, ROOM_MIN, ROOM_MAX);
-  return Math.round(n * 100) / 100;
+function parseColors(value: unknown) {
+  const raw = record(value, 'Кольори');
+  const colors = {} as Record<Surface, string>;
+  for (const s of SURFACES) {
+    const c = raw[s];
+    if (typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c))
+      fail('Колір: формат #rrggbb');
+    colors[s] = c;
+  }
+  return colors;
 }
 
-function sceneObject(value: unknown, length: number, width: number) {
+function parseRoom(value: unknown) {
+  const r = record(value, 'Кімната');
+  if (!Array.isArray(r.points) || r.points.length > LIMITS.points)
+    fail(`Кутів у кімнаті має бути від 3 до ${LIMITS.points}`);
+  const points = (r.points as unknown[]).map((p): Point => {
+    const { x, y } = record(p, 'Кут кімнати');
+    return {
+      x: number(x, 'Кут кімнати', -COORD_MAX, COORD_MAX),
+      y: number(y, 'Кут кімнати', -COORD_MAX, COORD_MAX),
+    };
+  });
+  const problem = shapeProblem(points);
+  if (problem) fail(problem);
+  // Порядок кутів визначає, з якого боку стіни кімната.
+  if (signedArea(points) < 0) fail('Кути кімнати: неправильний порядок');
+  const height = number(r.height, 'Висота кімнати', ROOM_MIN, ROOM_MAX);
+  return {
+    id: id(r.id, 'Кімната'),
+    name: text(r.name, 'Назва кімнати', 50),
+    height: Math.round(height * 100) / 100,
+    points,
+    colors: parseColors(r.colors),
+  };
+}
+type Room = ReturnType<typeof parseRoom>;
+
+function parseRooms(value: unknown) {
+  const raw = list(value, 'Кімнати');
+  if (!raw.length || raw.length > LIMITS.rooms)
+    fail(`Кімнат має бути від 1 до ${LIMITS.rooms}`);
+  const rooms = raw.map(parseRoom);
+  noRepeats(rooms.map((r) => r.id), 'Кімнати');
+  const b = bounds(rooms);
+  if (Math.max(b.maxX - b.minX, b.maxY - b.minY) > LIMITS.planMax + EPS)
+    fail(`План має бути не більший за ${LIMITS.planMax / 100} м`);
+  for (let i = 0; i < rooms.length; i++)
+    for (let j = i + 1; j < rooms.length; j++)
+      if (roomsGap(rooms[i].points, rooms[j].points) < LIMITS.gap - 0.5)
+        fail(`«${rooms[i].name}» і «${rooms[j].name}» стоять занадто близько`);
+  return rooms;
+}
+
+function sceneObject(value: unknown, rooms: Room[]) {
   const o = record(value, 'Об’єкт');
+  const x = number(o.x, 'Положення X', -COORD_MAX, COORD_MAX);
+  const y = number(o.y, 'Положення Y', -COORD_MAX, COORD_MAX);
+  if (!rooms.some((r) => distance(r.points, { x, y }) <= 1))
+    fail('Об’єкт стоїть поза кімнатами');
   return {
     id: id(o.id, 'Об’єкт'),
     itemId: id(o.itemId, 'Об’єкт каталогу'),
     name: text(o.name, 'Назва об’єкта', 100),
-    x: number(o.x, 'Положення X', -EPS, length * 100 + EPS),
-    y: number(o.y, 'Положення Y', -EPS, width * 100 + EPS),
+    x,
+    y,
     rotation: number(o.rotation, 'Поворот', 0, 360),
     width: number(o.width, 'Ширина об’єкта', 1, 2000),
     depth: number(o.depth, 'Глибина об’єкта', 1, 2000),
@@ -77,23 +140,28 @@ function sceneObject(value: unknown, length: number, width: number) {
   };
 }
 
-function opening(value: unknown, length: number, width: number, height: number) {
+function opening(value: unknown, rooms: Room[]) {
   const o = record(value, 'Двері чи вікно');
-  const wall = oneOf(o.wall, 'Стіна', WALLS);
-  const wallCm = (wall === 'north' || wall === 'south' ? length : width) * 100;
+  const room = rooms.find((r) => r.id === o.roomId);
+  if (!room) fail('Двері чи вікно: немає такої кімнати');
+  const n = number(o.edge, 'Стіна', 0, room.points.length - 1);
+  if (!Number.isInteger(n)) fail('Стіна: очікується ціле число');
+  const wallCm = edge(room.points, n).length;
+  const high = room.height * 100;
   const w = number(o.width, 'Ширина прорізу', 1, wallCm + EPS);
-  const h = number(o.height, 'Висота прорізу', 1, height * 100 + EPS);
+  const h = number(o.height, 'Висота прорізу', 1, high + EPS);
   if (typeof o.flip !== 'boolean') fail('Відкривання: так або ні');
   return {
     id: id(o.id, 'Двері чи вікно'),
     itemId: id(o.itemId, 'Двері чи вікно'),
     name: text(o.name, 'Назва', 100),
     kind: oneOf(o.kind, 'Тип прорізу', ['door', 'window'] as const),
-    wall,
+    roomId: room.id,
+    edge: n,
     offset: number(o.offset, 'Проріз виходить за стіну', w / 2 - EPS, wallCm - w / 2 + EPS),
     width: w,
     height: h,
-    sill: number(o.sill, 'Висота від підлоги', 0, height * 100 - h + EPS),
+    sill: number(o.sill, 'Висота від підлоги', 0, high - h + EPS),
     flip: o.flip,
   };
 }
@@ -101,6 +169,7 @@ function opening(value: unknown, length: number, width: number, height: number) 
 function materialEntry(value: unknown) {
   const m = record(value, 'Матеріал');
   return {
+    room_id: id(m.room_id, 'Кімната матеріалу'),
     surface_type: oneOf(m.surface_type, 'Поверхня', SURFACES),
     material_id: id(m.material_id, 'Матеріал'),
     custom_price:
@@ -119,38 +188,35 @@ export const parseProjectName = (body: unknown) =>
 
 export function parseProjectInput(body: unknown) {
   const b = record(body, 'Проєкт');
-  const room_length = roomSize(b.room_length, 'Довжина кімнати');
-  const room_width = roomSize(b.room_width, 'Ширина кімнати');
-  const room_height = roomSize(b.room_height, 'Висота кімнати');
-
   const scene = record(b.scene_data, 'Сцена');
-  if (scene.version !== 1) fail('Сцена: невідома версія');
+  if (scene.version !== 2)
+    fail('Сцена: інша версія. Оновіть сторінку редактора');
+  const rooms = parseRooms(scene.rooms);
   const objects = list(scene.objects, 'Об’єкти').map((o) =>
-    sceneObject(o, room_length, room_width),
+    sceneObject(o, rooms),
   );
   const openings = list(scene.openings, 'Двері й вікна').map((o) =>
-    opening(o, room_length, room_width, room_height),
+    opening(o, rooms),
   );
   noRepeats([...objects, ...openings].map((o) => o.id), 'Ідентифікатори');
 
-  const rawColors = record(scene.colors, 'Кольори');
-  const colors = {} as Record<Surface, string>;
-  for (const s of SURFACES) {
-    const c = rawColors[s];
-    if (typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c))
-      fail('Колір: формат #rrggbb');
-    colors[s] = c;
-  }
-
   const materials = list(b.materials, 'Матеріали').map(materialEntry);
-  noRepeats(materials.map((m) => m.surface_type), 'Матеріали поверхонь');
+  noRepeats(
+    materials.map((m) => `${m.room_id}:${m.surface_type}`),
+    'Матеріали поверхонь',
+  );
+  if (materials.some((m) => !rooms.some((r) => r.id === m.room_id)))
+    fail('Матеріал: немає такої кімнати');
 
+  // Габарити рахуємо самі, щоб вони завжди відповідали кімнатам.
+  const size = bounds(rooms);
+  const metres = (cm: number) => Math.round(cm) / 100;
   return {
     name: text(b.name, 'Назва проєкту', 100),
-    room_length,
-    room_width,
-    room_height,
-    scene_data: { version: 1, objects, openings, colors },
+    room_length: metres(size.maxX - size.minX),
+    room_width: metres(size.maxY - size.minY),
+    room_height: Math.max(...rooms.map((r) => r.height)),
+    scene_data: { version: 2 as const, rooms, objects, openings },
     materials,
   };
 }

@@ -1,24 +1,25 @@
-import { WALLS } from "../editor/geometry";
-import type { Opening, SceneObject } from "../editor/geometry";
+import { rectangle } from "../editor/geometry";
+import type { Opening, RoomShape, SceneObject } from "../editor/geometry";
+import { roomsProblem } from "../editor/polygon";
+import type { Point } from "../editor/polygon";
 import { ROOM_MAX, ROOM_MIN } from "../editor/roomValidation";
 import type { Surface } from "../calc/estimate";
-import type { SceneSlice, SurfaceMaterial } from "../store/roomStore";
+import type { Room, SceneSlice, SurfaceMaterial } from "../store/roomStore";
 
 // Перетворення між станом редактора й даними API.
 const SURFACES: Surface[] = ["floor", "wall", "ceiling"];
 
 export interface ProjectInput {
   name: string;
-  room_length: number;
-  room_width: number;
-  room_height: number;
+  /** Габарити плану сервер рахує сам. */
   scene_data: {
-    version: 1;
+    version: 2;
+    rooms: (RoomShape & { colors: Record<Surface, string> })[];
     objects: SceneObject[];
     openings: Opening[];
-    colors: Record<Surface, string>;
   };
   materials: {
+    room_id: string;
     surface_type: Surface;
     material_id: string;
     custom_price: number | null;
@@ -39,25 +40,34 @@ export interface SavedScene extends SceneSlice {
 export function toInput(s: SavedScene): ProjectInput {
   return {
     name: s.projectName,
-    room_length: s.dimensions.length,
-    room_width: s.dimensions.width,
-    room_height: s.dimensions.height,
     scene_data: {
-      version: 1,
+      version: 2,
+      rooms: s.rooms.map(({ surfaces, ...room }) => ({
+        ...room,
+        colors: {
+          floor: surfaces.floor.color,
+          wall: surfaces.wall.color,
+          ceiling: surfaces.ceiling.color,
+        },
+      })),
       objects: s.objects,
       openings: s.openings,
-      colors: {
-        floor: s.surfaces.floor.color,
-        wall: s.surfaces.wall.color,
-        ceiling: s.surfaces.ceiling.color,
-      },
     },
-    materials: SURFACES.flatMap((surface_type) => {
-      const { materialId, customPrice } = s.surfaces[surface_type];
-      return materialId
-        ? [{ surface_type, material_id: materialId, custom_price: customPrice }]
-        : [];
-    }),
+    materials: s.rooms.flatMap((room) =>
+      SURFACES.flatMap((surface_type) => {
+        const { materialId, customPrice } = room.surfaces[surface_type];
+        return materialId
+          ? [
+              {
+                room_id: room.id,
+                surface_type,
+                material_id: materialId,
+                custom_price: customPrice,
+              },
+            ]
+          : [];
+      }),
+    ),
   };
 }
 
@@ -68,7 +78,6 @@ const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
 const isNumber = (v: unknown, min = -Infinity, max = Infinity): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
 const isSize = (v: unknown) => isNumber(v, 1, 2000);
-const isRoomSize = (v: unknown): v is number => isNumber(v, ROOM_MIN, ROOM_MAX);
 
 const isObject = (v: unknown): v is SceneObject =>
   isRecord(v) &&
@@ -88,67 +97,97 @@ const isOpening = (v: unknown): v is Opening =>
   isText(v.itemId) &&
   isText(v.name) &&
   (v.kind === "door" || v.kind === "window") &&
-  WALLS.some((w) => w === v.wall) &&
+  isText(v.roomId) &&
+  isNumber(v.edge, 0) &&
   isNumber(v.offset) &&
   isSize(v.width) &&
   isSize(v.height) &&
   isNumber(v.sill, 0) &&
   typeof v.flip === "boolean";
 
+const isPoint = (v: unknown): v is Point =>
+  isRecord(v) && isNumber(v.x) && isNumber(v.y);
+
+/** Кімната без матеріалів; їх додаємо окремо. */
+function parseRoom(v: unknown): Room | null {
+  if (
+    !isRecord(v) ||
+    !isText(v.id) ||
+    !isText(v.name) ||
+    !isNumber(v.height, ROOM_MIN, ROOM_MAX) ||
+    !Array.isArray(v.points) ||
+    !v.points.every(isPoint) ||
+    !isRecord(v.colors)
+  )
+    return null;
+  const surfaces = {} as Record<Surface, SurfaceMaterial>;
+  for (const surface of SURFACES) {
+    const color = v.colors[surface];
+    if (!isText(color) || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+    surfaces[surface] = { materialId: null, color, customPrice: null };
+  }
+  const { id, name, height, points } = v;
+  return { id, name, height, points, surfaces };
+}
+
 /** null — дані пошкоджено, відкривати такий проєкт не можна. */
 export function parseProject(raw: unknown): SavedScene | null {
   if (!isRecord(raw) || !isRecord(raw.scene_data)) return null;
-  const { room_length, room_width, room_height, scene_data: scene } = raw;
+  const scene = raw.scene_data;
   if (
     !isText(raw.name) ||
-    !isRoomSize(room_length) ||
-    !isRoomSize(room_width) ||
-    !isRoomSize(room_height) ||
-    scene.version !== 1 ||
+    scene.version !== 2 ||
+    !Array.isArray(scene.rooms) ||
     !Array.isArray(scene.objects) ||
     !scene.objects.every(isObject) ||
     !Array.isArray(scene.openings) ||
     !scene.openings.every(isOpening) ||
-    !isRecord(scene.colors) ||
     !Array.isArray(raw.materials)
   )
     return null;
-  const { objects, openings, colors } = scene;
-  const ids = [...objects, ...openings].map((o) => o.id);
-  if (new Set(ids).size !== ids.length) return null;
-
-  const surfaces = {} as Record<Surface, SurfaceMaterial>;
-  for (const surface of SURFACES) {
-    const color = colors[surface];
-    if (!isText(color) || !/^#[0-9a-f]{6}$/i.test(color)) return null;
-    surfaces[surface] = { materialId: null, color, customPrice: null };
+  const { objects, openings } = scene;
+  const rooms: Room[] = [];
+  for (const r of scene.rooms as unknown[]) {
+    const room = parseRoom(r);
+    if (!room) return null;
+    rooms.push(room);
   }
+  if (roomsProblem(rooms)) return null;
+  const repeats = (list: { id: string }[]) =>
+    new Set(list.map((x) => x.id)).size !== list.length;
+  if (repeats(rooms) || repeats([...objects, ...openings])) return null;
+  const roomOf = (id: unknown) => rooms.find((r) => r.id === id);
+  if (openings.some((o) => !roomOf(o.roomId)?.points[o.edge])) return null;
+
   for (const m of raw.materials as unknown[]) {
     if (!isRecord(m) || !isText(m.material_id)) return null;
+    const room = roomOf(m.room_id);
     const surface = SURFACES.find((s) => s === m.surface_type);
     const price = m.custom_price;
-    if (!surface || !(price === null || isNumber(price, 0))) return null;
-    surfaces[surface].materialId = m.material_id;
-    surfaces[surface].customPrice = price;
+    if (!room || !surface || !(price === null || isNumber(price, 0)))
+      return null;
+    room.surfaces[surface].materialId = m.material_id;
+    room.surfaces[surface].customPrice = price;
   }
-  return {
-    projectName: raw.name,
-    dimensions: { length: room_length, width: room_width, height: room_height },
-    objects,
-    openings,
-    surfaces,
-  };
+  return { projectName: raw.name, rooms, objects, openings };
 }
 
 /** Порожня кімната з дверима для нового проєкту. */
 export function emptyProject(): ProjectInput {
+  const roomId = crypto.randomUUID();
   return {
     name: "Новий проєкт",
-    room_length: 5,
-    room_width: 4,
-    room_height: 2.7,
     scene_data: {
-      version: 1,
+      version: 2,
+      rooms: [
+        {
+          id: roomId,
+          name: "Кімната 1",
+          height: 2.7,
+          points: rectangle(0, 0, 500, 400),
+          colors: { floor: "#d8cfc2", wall: "#f1ece2", ceiling: "#fafafa" },
+        },
+      ],
       objects: [],
       openings: [
         {
@@ -156,7 +195,8 @@ export function emptyProject(): ProjectInput {
           itemId: "door-single",
           name: "Двері одинарні",
           kind: "door",
-          wall: "south",
+          roomId,
+          edge: 2,
           offset: 250,
           width: 90,
           height: 210,
@@ -164,7 +204,6 @@ export function emptyProject(): ProjectInput {
           flip: false,
         },
       ],
-      colors: { floor: "#d8cfc2", wall: "#f1ece2", ceiling: "#fafafa" },
     },
     materials: [],
   };

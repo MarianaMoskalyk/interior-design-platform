@@ -28,7 +28,9 @@ export function toCard(dto: ProjectDto): ProjectCard {
   const known =
     estimate &&
     !estimate.hasUnknownCost &&
-    Object.values(estimate.surfaces).some((s) => s.cost !== null);
+    estimate.rooms.some((r) =>
+      Object.values(r.estimate.surfaces).some((s) => s.cost !== null),
+    );
   return {
     id: dto.id,
     name: dto.name,

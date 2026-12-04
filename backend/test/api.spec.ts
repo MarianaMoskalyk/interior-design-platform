@@ -16,7 +16,7 @@ import { GeminiClient } from '../src/ai/gemini.client.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { validProject } from './fixture.js';
+import { oldScene, validProject } from './fixture.js';
 
 let app: NestExpressApplication;
 let prisma: PrismaService;
@@ -118,6 +118,40 @@ describe('проєкти', () => {
     expect(body).toMatchObject(validProject());
   });
 
+  it('відкриває проєкт, збережений до появи кількох кімнат', async () => {
+    const { id } = await createProject();
+    await prisma.project.update({
+      where: { id },
+      data: { scene_data: oldScene() },
+    });
+    const { body } = await http().get(`/api/projects/${id}`).expect(200);
+    expect(body.scene_data.version).toBe(2);
+    expect(body.scene_data.rooms[0].points).toHaveLength(4);
+    expect(body.materials[0].room_id).toBe('main');
+    await http().put(`/api/projects/${id}`).send(body).expect(200);
+    const copy = await http().post(`/api/projects/${id}/duplicate`).expect(201);
+    expect(copy.body.scene_data).toEqual(body.scene_data);
+  });
+
+  it('зберігає матеріали кожної кімнати окремо', async () => {
+    const p: any = validProject();
+    p.scene_data.rooms.push({
+      ...p.scene_data.rooms[0],
+      id: 'r2',
+      points: p.scene_data.rooms[0].points.map((q: any) => ({
+        x: q.x + 612,
+        y: q.y,
+      })),
+    });
+    p.materials.push({ ...p.materials[0], room_id: 'r2', custom_price: 5 });
+    const { body } = await http().post('/api/projects').send(p).expect(201);
+    expect(body).toMatchObject({ ...p, room_length: 12.12 });
+    const copy = await http()
+      .post(`/api/projects/${body.id}/duplicate`)
+      .expect(201);
+    expect(copy.body.materials).toHaveLength(3);
+  });
+
   it('не дає доступу до чужого проєкту', async () => {
     const { materials: _m, ...data } = validProject();
     await prisma.user.create({
@@ -137,7 +171,7 @@ describe('проєкти', () => {
     await http().get('/api/projects/nemaye').expect(404);
     await http().put('/api/projects/nemaye').send(validProject()).expect(404);
     const { body } = await http().post('/api/projects').send({}).expect(400);
-    expect(body.message).toContain('Довжина кімнати');
+    expect(body.message).toContain('Сцена');
     await http()
       .post('/api/projects')
       .set('Content-Type', 'application/json')
@@ -284,7 +318,7 @@ describe('AI-порадник', () => {
       response: 'Поставте диван ближче до вікна',
     });
     const sent = askAi.mock.calls[0][1];
-    expect(sent).toContain('Кімната 6 × 4.5 м');
+    expect(sent).toContain('Кімната «Вітальня»: площа 27 м², висота 2.7 м');
     expect(sent).toContain('Диван: 180×90×80 см');
     expect(sent).toContain('Ламінат, 900.5 грн');
     expect(sent).not.toContain(ME.email);
@@ -562,7 +596,7 @@ describe('адміністратор', () => {
       await http().post('/api/admin/materials').send(material).expect(201)
     ).body;
     const p = validProject();
-    p.materials = [{ surface_type: 'wall', material_id: id, custom_price: null }];
+    p.materials = [{ room_id: 'main', surface_type: 'wall', material_id: id, custom_price: null }];
     await http().post('/api/projects').send(p).expect(201);
     await http().delete(`/api/admin/materials/${id}`).expect(409);
     expect(await find('materials', id)).toBeDefined();

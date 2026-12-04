@@ -3,14 +3,14 @@ import { beginAction, endAction, redo, undo } from "../store/history";
 import { saveProject } from "../store/projectSync";
 import { useRoomStore } from "../store/roomStore";
 import type { ViewMode } from "./TopBar";
-import { GRID_CM, isHorizontal } from "./geometry";
+import { GRID_CM, edgeAt } from "./geometry";
 
 export const SHORTCUTS: [keys: string, action: string][] = [
   ["Ctrl + S", "Зберегти"],
   ["Ctrl + Z", "Скасувати"],
   ["Ctrl + Y", "Повторити"],
   ["Ctrl + D", "Дублювати вибране"],
-  ["Delete", "Видалити вибране"],
+  ["Delete", "Видалити вибране або кут кімнати"],
   ["R", "Повернути меблі на 90°"],
   ["Стрілки", `Посунути на ${GRID_CM} см`],
   ["Shift + стрілки", "Посунути на 1 см"],
@@ -45,9 +45,11 @@ function nudge([dx, dy]: [number, number], step: number) {
   }
   const opening = s.openings.find((o) => o.id === s.selectedId);
   if (!opening) return;
-  const d = isHorizontal(opening.wall) ? dx : dy;
-  if (d)
-    s.updateOpening(opening.id, { offset: opening.offset + d * step }, true);
+  const e = edgeAt(opening, s.rooms);
+  const along = e.tx * dx + e.ty * dy;
+  if (Math.abs(along) < 0.1) return;
+  const offset = opening.offset + Math.sign(along) * step;
+  s.updateOpening(opening.id, { offset }, true);
 }
 
 // Коди клавіш, а не літери: працює і з українською розкладкою.
@@ -112,13 +114,13 @@ export function useShortcuts(
       switch (e.code) {
         case "Delete":
         case "Backspace":
-          if (s.selectedId) {
+          if (s.selectedId || s.part?.kind === "corner") {
             done();
             s.removeSelected();
           }
           break;
         case "Escape":
-          s.select(null);
+          s.select(null); // знімає вибір і зі стіни чи кута
           break;
         case "KeyR": {
           const o = s.objects.find((x) => x.id === s.selectedId);

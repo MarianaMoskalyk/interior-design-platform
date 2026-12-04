@@ -87,7 +87,7 @@ npm run db:seed
 npm run start:dev
 ```
 
-Далі достатньо `npm run db:up` і `npm run start:dev`. Сервер працює на http://localhost:3000/api.
+Далі достатньо `npm run db:up` і `npm run start:dev`. Після оновлення коду виконайте ще `npm run db:migrate` і `npx prisma generate`. Сервер працює на http://localhost:3000/api.
 
 Щоб відкрити адмін-панель (`/#/admin`), зареєструйтеся на сайті, а потім у папці `backend` виконайте `npm run admin -- ваша-пошта` й оновіть сторінку.
 

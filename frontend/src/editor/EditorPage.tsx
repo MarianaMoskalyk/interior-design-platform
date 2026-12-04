@@ -18,7 +18,7 @@ import LeftPanel from "./LeftPanel";
 import Plan2D, { MiniPlan } from "./Plan2D";
 import PropertiesPanel from "./PropertiesPanel";
 import SceneView from "./SceneView";
-import RoomSettingsModal from "./RoomSettingsModal";
+import NewRoomModal from "./NewRoomModal";
 import ShortcutsModal from "./ShortcutsModal";
 import { useShortcuts } from "./shortcuts";
 import Toolbar from "./Toolbar";
@@ -147,7 +147,7 @@ function Workspace() {
           onHelp={openHelp}
         />
         <div className="flex-1 min-h-0 p-2 gap-2 grid grid-cols-[300px_minmax(0,1fr)_320px]">
-          <LeftPanel onEditRoom={() => setRoomOpen(true)} />
+          <LeftPanel onAddRoom={() => setRoomOpen(true)} />
 
           <main
             aria-label="Робоча область"
@@ -176,13 +176,13 @@ function Workspace() {
             aria-label="Властивості й розрахунок"
             className="min-h-0 overflow-y-auto space-y-2"
           >
-            <PropertiesPanel onEditRoom={() => setRoomOpen(true)} />
+            <PropertiesPanel onAddRoom={() => setRoomOpen(true)} />
             <CalculationPanel />
           </aside>
         </div>
       </div>
       {helpOpen && <ShortcutsModal onClose={() => setHelpOpen(false)} />}
-      {roomOpen && <RoomSettingsModal onClose={() => setRoomOpen(false)} />}
+      {roomOpen && <NewRoomModal onClose={() => setRoomOpen(false)} />}
     </div>
   );
 }

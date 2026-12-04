@@ -6,6 +6,8 @@ import { estimateScene, findMaterial, priceOf } from "../editor/useEstimate";
 
 // Дані сторінки «Кошторис». Формули — у calc/estimate.ts.
 export interface MaterialRow {
+  roomId: string;
+  room: string;
   surface: Surface;
   /** null — матеріал не вибрано. */
   material: string | null;
@@ -28,6 +30,8 @@ export interface ItemRow {
 }
 
 export interface EstimateList {
+  /** Кімнати з їхніми матеріалами. */
+  rooms: { id: string; name: string; area: number; total: number }[];
   materials: MaterialRow[];
   items: ItemRow[];
   openings: ItemRow[];
@@ -51,28 +55,38 @@ function group(rows: Omit<ItemRow, "count">[]): ItemRow[] {
 
 export function buildEstimate(scene: SavedScene): EstimateList {
   const estimate = estimateScene(scene);
-  const materials = SURFACES.map((surface): MaterialRow => {
-    const chosen = scene.surfaces[surface];
-    const m = findMaterial(chosen.materialId);
-    const e = estimate.surfaces[surface];
-    return {
-      surface,
-      material: m?.name ?? null,
-      unit: m ? UNIT_LABELS[m.unit] : "",
-      area: e.area,
-      areaWithReserve: e.areaWithReserve,
-      quantity: e.quantity,
-      price: m ? priceOf(chosen) : null,
-      ownPrice: m !== null && chosen.customPrice !== null,
-      cost: e.cost,
-    };
-  });
+  const materials = estimate.rooms.flatMap(({ room, estimate: rows }) =>
+    SURFACES.map((surface) => {
+      const chosen = room.surfaces[surface];
+      const m = findMaterial(chosen.materialId);
+      const e = rows.surfaces[surface];
+      return {
+        roomId: room.id,
+        room: room.name,
+        surface,
+        material: m?.name ?? null,
+        unit: m ? UNIT_LABELS[m.unit] : "",
+        area: e.area,
+        areaWithReserve: e.areaWithReserve,
+        quantity: e.quantity,
+        price: m ? priceOf(chosen) : null,
+        ownPrice: m !== null && chosen.customPrice !== null,
+        cost: e.cost,
+      };
+    }),
+  );
   const size = (o: { name: string; width: number; height: number }) => ({
     name: o.name,
     width: round2(o.width),
     height: round2(o.height),
   });
   return {
+    rooms: estimate.rooms.map(({ room, estimate: e }) => ({
+      id: room.id,
+      name: room.name,
+      area: e.surfaces.floor.area,
+      total: e.total,
+    })),
     materials,
     items: group(
       scene.objects.map((o) => ({ ...size(o), depth: round2(o.depth) })),
@@ -99,11 +113,14 @@ function cell(text: string) {
 
 /** Таблиця для Excel: крапка з комою й десяткова кома. */
 export function toCsv(projectName: string, e: EstimateList): string {
+  // Одну кімнату в кожному рядку не повторюємо.
+  const many = e.rooms.length > 1;
   const rows: string[][] = [
     ["Проєкт", projectName],
     [],
-    ["Поверхня", "Матеріал", "Площа, м²", "Площа із запасом, м²", "Кількість", "Одиниця", "Ціна, грн", "Вартість, грн"],
+    [...(many ? ["Кімната"] : []), "Поверхня", "Матеріал", "Площа, м²", "Площа із запасом, м²", "Кількість", "Одиниця", "Ціна, грн", "Вартість, грн"],
     ...e.materials.map((m) => [
+      ...(many ? [m.room] : []),
       SURFACE_LABELS[m.surface],
       m.material ?? "Не вибрано",
       number(m.area),
@@ -113,7 +130,7 @@ export function toCsv(projectName: string, e: EstimateList): string {
       number(m.price),
       number(m.cost),
     ]),
-    [totalLabel(e), "", "", "", "", "", "", number(e.total)],
+    [totalLabel(e), ...(many ? [""] : []), "", "", "", "", "", "", number(e.total)],
   ];
   const all = [...e.items, ...e.openings];
   if (all.length)

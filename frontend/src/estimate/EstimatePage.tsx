@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import { ApiError, api } from "../api/client";
 import type { ProjectDto } from "../api/projectData";
-import { num } from "../editor/format";
+import { roomsText } from "../editor/format";
+import type { Room } from "../store/roomStore";
 import AppShell from "../projects/AppShell";
 import { toCard } from "../projects/projectList";
 import type { ProjectCard } from "../projects/projectList";
@@ -162,7 +163,7 @@ export default function EstimatePage() {
       {card?.scene && estimate && (
         <Content
           card={card}
-          size={card.scene.dimensions}
+          rooms={card.scene.rooms}
           estimate={estimate}
           catalogOk={data!.catalogOk}
         />
@@ -184,12 +185,12 @@ function download(name: string, text: string) {
 
 function Content({
   card,
-  size,
+  rooms,
   estimate: e,
   catalogOk,
 }: {
   card: ProjectCard;
-  size: { length: number; width: number; height: number };
+  rooms: Room[];
   estimate: EstimateList;
   catalogOk: boolean;
 }) {
@@ -197,8 +198,8 @@ function Content({
     <>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-3">
         <p className="mr-auto text-[14px] text-ink-2">
-          <span className="font-semibold text-ink">{card.name}</span>, кімната{" "}
-          {num(size.length)} × {num(size.width)} м, висота {num(size.height)} м
+          <span className="font-semibold text-ink">{card.name}</span>,{" "}
+          {roomsText(rooms)}
         </p>
         <div className="print:hidden flex flex-wrap gap-2">
           <Link

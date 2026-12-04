@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TriangleAlert } from "lucide-react";
 import SceneView from "../editor/SceneView";
-import { num } from "../editor/format";
+import { roomsText } from "../editor/format";
 import { useRoomStore } from "../store/roomStore";
 import { closeProject, openShared, useSync } from "../store/projectSync";
 import { EstimateTables, Warning } from "../estimate/EstimateTables";
@@ -72,15 +72,14 @@ export default function SharedPage() {
 
 function View() {
   const projectName = useRoomStore((s) => s.projectName);
-  const dimensions = useRoomStore((s) => s.dimensions);
+  const rooms = useRoomStore((s) => s.rooms);
   const objects = useRoomStore((s) => s.objects);
   const openings = useRoomStore((s) => s.openings);
-  const surfaces = useRoomStore((s) => s.surfaces);
   const notice = useRoomStore((s) => s.notice);
   const estimate = useMemo(
     () =>
-      buildEstimate({ projectName, dimensions, objects, openings, surfaces }),
-    [projectName, dimensions, objects, openings, surfaces],
+      buildEstimate({ projectName, rooms, objects, openings }),
+    [projectName, rooms, objects, openings],
   );
   return (
     <div className="h-full overflow-y-auto bg-surface text-ink font-sans">
@@ -96,9 +95,8 @@ function View() {
         <h1 className="text-[26px] lg:text-[30px] font-bold leading-tight break-words">
           {projectName}
         </h1>
-        <p className="mt-1 mb-4 text-[14px] text-ink-2">
-          Кімната {num(dimensions.length)} × {num(dimensions.width)} м, висота{" "}
-          {num(dimensions.height)} м
+        <p className="mt-1 mb-4 text-[14px] text-ink-2 first-letter:uppercase">
+          {roomsText(rooms)}
         </p>
         <div className="relative h-[55vh] min-h-72 overflow-hidden rounded-panel border border-line">
           <SceneView />

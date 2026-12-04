@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { rectangle } from "../editor/geometry";
+import { setWallLength } from "../editor/roomEdit";
 import { OBJECTS } from "../editor/catalogData";
 import { beginAction, endAction, redo, resetHistory, undo } from "./history";
+import { findIssues } from "../editor/validation";
 import { useRoomStore } from "./roomStore";
 
 const initial = useRoomStore.getState();
@@ -25,16 +28,42 @@ describe("історія", () => {
     expect(st().objects).toHaveLength(n + 1);
   });
   it("повертає видалене, розміри кімнати й матеріал", () => {
-    const before = JSON.stringify([st().objects, st().dimensions, st().surfaces]);
+    const before = JSON.stringify([st().objects, st().rooms]);
     st().select(st().objects[0].id);
     st().removeSelected();
-    st().setDimensions({ length: 8, width: 5, height: 3 });
+    st().editRooms((l) => setWallLength(l, st().activeRoomId, 0, 800));
     st().assignMaterial("floor", "carpet");
     undo();
     undo();
     undo();
-    expect(JSON.stringify([st().objects, st().dimensions, st().surfaces])).toBe(before);
+    expect(JSON.stringify([st().objects, st().rooms])).toBe(before);
     expect(st().canUndo).toBe(false);
+  });
+  it("повертає видалену кімнату, а матеріали в кожній свої", () => {
+    const first = st().activeRoomId;
+    st().addRoom({ name: "Кухня", height: 2.7, points: rectangle(0, 0, 300, 300) });
+    expect(st().activeRoomId).not.toBe(first);
+    st().assignMaterial("floor", "carpet");
+    expect(st().rooms.map((r) => r.surfaces.floor.materialId)).toEqual(["laminate", "carpet"]);
+    st().addItem(OBJECTS.find((o) => o.id === "chair")!);
+    expect(st().objects.at(-1)!.x).toBeGreaterThan(612);
+    st().removeRoom(st().activeRoomId);
+    expect(st().activeRoomId).toBe(first);
+    undo();
+    expect(st().rooms).toHaveLength(2);
+    undo();
+    undo();
+    undo();
+    expect(st().rooms).toHaveLength(1);
+    expect(st().activeRoomId).toBe(first);
+  });
+  it("меблі можна перетягнути в іншу кімнату", () => {
+    st().addRoom({ name: "Кухня", height: 2.7, points: rectangle(0, 0, 400, 450) });
+    const o = st().objects[2];
+    st().dragObject(o.id, { x: 800, y: 200 }, false);
+    expect(st().objects[2]).toMatchObject({ x: 800, y: 200 });
+    st().dragObject(o.id, { x: 606, y: 200 }, true); // між кімнатами
+    expect(findIssues(st().rooms, [st().objects[2]], st().openings).filter((i) => i.severity === "error")).toEqual([]);
   });
   it("перетягування — один крок", () => {
     const o = st().objects[2];
@@ -105,7 +134,7 @@ describe("прилипання під час руху", () => {
   });
   it("двері прилипають до кута", () => {
     const d = st().openings[1];
-    st().dragOpening(d.id, { wall: "east", offset: 55 }, false);
+    st().dragOpening(d.id, { roomId: st().activeRoomId, edge: 1, offset: 55 }, false);
     expect(st().openings[1].offset).toBe(45);
   });
   it("копія стоїть у межах кімнати й вибрана", () => {

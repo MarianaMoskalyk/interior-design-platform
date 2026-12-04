@@ -60,8 +60,10 @@ model Project {
   user_id       String
   name          String            @db.VarChar(100)
   description   String?
+  /// Габарити всього плану, м
   room_length   Decimal           @db.Decimal(5, 2)
   room_width    Decimal           @db.Decimal(5, 2)
+  /// Найбільша висота кімнат, м
   room_height   Decimal           @db.Decimal(5, 2)
   scene_data    Json
   thumbnail_url String?
@@ -111,12 +113,14 @@ model ProjectMaterial {
   id           String      @id @default(uuid())
   project_id   String
   material_id  String
+  /// Кімната зі scene_data.rooms
+  room_id      String      @default("main") @db.VarChar(64)
   surface_type SurfaceType
   custom_price Decimal?    @db.Decimal(10, 2)
   project      Project     @relation(fields: [project_id], references: [id], onDelete: Cascade)
   material     Material    @relation(fields: [material_id], references: [id], onDelete: Restrict)
 
-  @@unique([project_id, surface_type])
+  @@unique([project_id, room_id, surface_type])
   @@map("project_materials")
 }
 

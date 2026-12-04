@@ -10,10 +10,9 @@ describe("дані проєкту", () => {
     const back = parseProject(json(toInput(s)));
     expect(back).toEqual({
       projectName: s.projectName,
-      dimensions: s.dimensions,
+      rooms: s.rooms,
       objects: s.objects,
       openings: s.openings,
-      surfaces: s.surfaces,
     });
   });
 
@@ -28,10 +27,13 @@ describe("дані проєкту", () => {
     ["немає об'єктів", (p) => delete p.scene_data.objects],
     ["координата не число", (p) => (p.scene_data.objects[0].x = null)],
     ["нульова ширина", (p) => (p.scene_data.objects[0].width = 0)],
-    ["невідома стіна", (p) => (p.scene_data.openings[0].wall = "up")],
+    ["невідома стіна", (p) => (p.scene_data.openings[0].edge = 4)],
     ["повтор id", (p) => p.scene_data.objects.push(p.scene_data.objects[0])],
-    ["немає кольору", (p) => delete p.scene_data.colors.wall],
-    ["завелика кімната", (p) => (p.room_length = 200)],
+    ["немає кольору", (p) => delete p.scene_data.rooms[0].colors.wall],
+    ["завелика кімната", (p) => (p.scene_data.rooms[0].points[1].x = 20000)],
+    ["немає кімнат", (p) => (p.scene_data.rooms = [])],
+    ["матеріал невідомої кімнати", (p) => (p.materials[0].room_id = "x")],
+    ["повтор кімнати", (p) => p.scene_data.rooms.push(p.scene_data.rooms[0])],
     ["немає матеріалів", (p) => delete p.materials],
   ])("розпізнає пошкодження: %s", (_name, change) => {
     const p = json(toInput(useRoomStore.getState()));

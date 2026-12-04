@@ -4,16 +4,17 @@ import {
   FlipHorizontal2,
   Grid2x2,
   RotateCw,
-  Ruler,
   Trash2,
   X,
 } from "lucide-react";
 import { useRoomStore } from "../store/roomStore";
-import { Button, Field, IconButton, Panel } from "../ui";
+import { Button, IconButton, Panel } from "../ui";
 import { NumberField } from "../ui/NumberField";
-import { WALLS, isDoubleDoor, wallLength } from "./geometry";
-import type { Opening, SceneObject, Wall } from "./geometry";
+import { edgeAt, isDoubleDoor } from "./geometry";
+import type { Opening, SceneObject } from "./geometry";
 import { num } from "./format";
+import { boundsOf, edgesOf, round1 } from "./polygon";
+import RoomPanel from "./RoomPanel";
 
 function Deselect() {
   const select = useRoomStore((s) => s.select);
@@ -34,7 +35,8 @@ function DeleteButton() {
 }
 
 function ObjectProperties({ o }: { o: SceneObject }) {
-  const room = useRoomStore((s) => s.dimensions);
+  const rooms = useRoomStore((s) => s.rooms);
+  const b = boundsOf(rooms.flatMap((r) => r.points));
   const update = useRoomStore((s) => s.updateObject);
   const size = (key: "width" | "depth" | "height", label: string) => (
     <NumberField
@@ -56,8 +58,8 @@ function ObjectProperties({ o }: { o: SceneObject }) {
       </div>
       <h3 className="mt-4 mb-2 text-[13px] font-semibold">Положення центра</h3>
       <div className="grid grid-cols-3 gap-2">
-        <NumberField label="X" unit="см" value={o.x} min={0} max={room.length * 100} onCommit={(x) => update(o.id, { x })} />
-        <NumberField label="Y" unit="см" value={o.y} min={0} max={room.width * 100} onCommit={(y) => update(o.id, { y })} />
+        <NumberField label="X" unit="см" value={o.x} min={b.minX} max={b.maxX} onCommit={(x) => update(o.id, { x })} />
+        <NumberField label="Y" unit="см" value={o.y} min={b.minY} max={b.maxY} onCommit={(y) => update(o.id, { y })} />
         <NumberField label="Поворот" unit="°" value={o.rotation} min={-360} max={360} onCommit={(rotation) => update(o.id, { rotation })} />
       </div>
       <div className="mt-4 flex gap-2">
@@ -70,15 +72,8 @@ function ObjectProperties({ o }: { o: SceneObject }) {
   );
 }
 
-const WALL_LABELS: Record<Wall, string> = {
-  north: "Верхня на плані",
-  east: "Права на плані",
-  south: "Нижня на плані",
-  west: "Ліва на плані",
-};
-
 function OpeningProperties({ o }: { o: Opening }) {
-  const room = useRoomStore((s) => s.dimensions);
+  const rooms = useRoomStore((s) => s.rooms);
   const update = useRoomStore((s) => s.updateOpening);
   return (
     <Panel
@@ -99,21 +94,28 @@ function OpeningProperties({ o }: { o: Opening }) {
         <label className="min-w-0 text-[12px] text-ink-2">
           <span className="block mb-1">Стіна</span>
           <select
-            value={o.wall}
-            onChange={(e) => update(o.id, { wall: e.target.value as Wall })}
+            value={`${o.roomId}:${o.edge}`}
+            onChange={(e) => {
+              const [roomId, edge] = e.target.value.split(":");
+              update(o.id, { roomId, edge: Number(edge) });
+            }}
             className="h-9 w-full px-2 rounded-control border border-line bg-surface text-[13px] text-ink"
           >
-            {WALLS.map((w) => (
-              <option key={w} value={w}>
-                {WALL_LABELS[w]}
-              </option>
-            ))}
+            {rooms.map((r) =>
+              edgesOf(r.points).map((e, i) => (
+                <option key={`${r.id}:${i}`} value={`${r.id}:${i}`}>
+                  {rooms.length > 1 && `${r.name}: `}стіна {i + 1} (
+                  {num(Math.round(e.length) / 100)} м)
+                </option>
+              )),
+            )}
           </select>
         </label>
-        <NumberField label="Від кута" unit="см" value={o.offset} min={0} max={wallLength(o.wall, room)} onCommit={(offset) => update(o.id, { offset })} />
+        <NumberField label="Від кута" unit="см" value={o.offset} min={0} max={round1(edgeAt(o, rooms).length)} onCommit={(offset) => update(o.id, { offset })} />
       </div>
       <p className="mt-1 text-[12px] text-ink-2">
-        «Від кута» — відстань до центра елемента.
+        «Від кута» — відстань до центра елемента від початку стіни. Номери стін
+        видно на 2D-плані.
       </p>
       <div className="mt-4 flex gap-2">
         {o.kind === "door" && !isDoubleDoor(o.width) && (
@@ -128,11 +130,10 @@ function OpeningProperties({ o }: { o: Opening }) {
 }
 
 export default function PropertiesPanel({
-  onEditRoom,
+  onAddRoom,
 }: {
-  onEditRoom: () => void;
+  onAddRoom: () => void;
 }) {
-  const room = useRoomStore((s) => s.dimensions);
   const object = useRoomStore((s) =>
     s.objects.find((o) => o.id === s.selectedId),
   );
@@ -143,16 +144,5 @@ export default function PropertiesPanel({
   if (object) return <ObjectProperties key={object.id} o={object} />;
   if (opening) return <OpeningProperties key={opening.id} o={opening} />;
 
-  return (
-    <Panel title="Кімната" icon={<Ruler size={18} />}>
-      <div className="grid grid-cols-3 gap-2">
-        <Field label="Довжина" unit="м" value={num(room.length)} disabled />
-        <Field label="Ширина" unit="м" value={num(room.width)} disabled />
-        <Field label="Висота" unit="м" value={num(room.height)} disabled />
-      </div>
-      <Button className="w-full mt-3" onClick={onEditRoom}>
-        Змінити розміри
-      </Button>
-    </Panel>
-  );
+  return <RoomPanel onAddRoom={onAddRoom} />;
 }

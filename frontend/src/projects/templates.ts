@@ -2,9 +2,16 @@ import { emptyProject } from "../api/projectData";
 import type { ProjectInput } from "../api/projectData";
 import { catalog } from "../store/catalog";
 import { OBJECTS, OPENINGS } from "../editor/catalogData";
+import { rectangle } from "../editor/geometry";
 import type { Opening, SceneObject } from "../editor/geometry";
 
-// Редактор працює з однією прямокутною кімнатою, тому й шаблони — кімнати.
+const ROOM_ID = "room-1";
+// Стіни прямокутника за годинниковою стрілкою.
+const NORTH = 0;
+const EAST = 1;
+const SOUTH = 2;
+const WEST = 3;
+
 export interface Template {
   id: string;
   title: string;
@@ -18,7 +25,7 @@ function object(itemId: string, x: number, y: number, rotation = 0): SceneObject
   return { id, itemId, name, x, y, rotation, width, depth, height };
 }
 
-function opening(itemId: string, wall: Opening["wall"], offset: number): Opening {
+function opening(itemId: string, edge: number, offset: number): Opening {
   const { name, category, width, height } = OPENINGS.find(
     (o) => o.id === itemId,
   )!;
@@ -28,7 +35,8 @@ function opening(itemId: string, wall: Opening["wall"], offset: number): Opening
     itemId,
     name,
     kind,
-    wall,
+    roomId: ROOM_ID,
+    edge,
     offset,
     width,
     height,
@@ -54,20 +62,26 @@ function furnished(
   )
     .filter(([, id]) => catalog.materials.some((m) => m.id === id))
     .map(([surface_type, material_id]) => ({
+      room_id: ROOM_ID,
       surface_type,
       material_id,
       custom_price: null,
     }));
   return {
     name,
-    room_length: length,
-    room_width: width,
-    room_height: 2.7,
     scene_data: {
-      version: 1,
+      version: 2,
+      rooms: [
+        {
+          id: ROOM_ID,
+          name,
+          height: 2.7,
+          points: rectangle(0, 0, length * 100, width * 100),
+          colors: { floor: "#c9a479", wall: "#f1ece2", ceiling: "#fafafa" },
+        },
+      ],
       objects,
       openings,
-      colors: { floor: "#c9a479", wall: "#f1ece2", ceiling: "#fafafa" },
     },
     materials,
   };
@@ -97,7 +111,7 @@ export const TEMPLATES: Template[] = [
           object("plant", 50, 50),
           object("bookshelf", 15, 260, 270),
         ],
-        [opening("window-wide", "north", 300), opening("door-single", "east", 350)],
+        [opening("window-wide", NORTH, 300), opening("door-single", EAST, 350)],
       ),
   },
   {
@@ -117,8 +131,8 @@ export const TEMPLATES: Template[] = [
           object("wardrobe", 30, 330, 270),
         ],
         [
-          opening("window-single", "west", 150),
-          opening("door-single", "south", 380),
+          opening("window-single", WEST, 250),
+          opening("door-single", SOUTH, 70),
         ],
       ),
   },
@@ -145,8 +159,8 @@ export const TEMPLATES: Template[] = [
           object("bookshelf", 15, 340, 270),
         ],
         [
-          opening("window-wide", "north", 520),
-          opening("door-single", "south", 280),
+          opening("window-wide", NORTH, 520),
+          opening("door-single", SOUTH, 420),
         ],
       ),
   },

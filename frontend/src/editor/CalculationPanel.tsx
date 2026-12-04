@@ -1,22 +1,27 @@
 import { Calculator, Layers } from "lucide-react";
 import { SURFACES } from "../calc/estimate";
-import { useRoomStore } from "../store/roomStore";
+import { activeRoom, useRoomStore } from "../store/roomStore";
 import { swatchUrl } from "../store/textures";
 import { Button, Panel } from "../ui";
 import { NumberField } from "../ui/NumberField";
 import { SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
 import { num, num2, uah2 } from "./format";
+import { RoomSelect } from "./RoomPanel";
 import { findMaterial, priceOf, useEstimate } from "./useEstimate";
 
 export default function CalculationPanel() {
-  const estimate = useEstimate();
-  const surfaces = useRoomStore((s) => s.surfaces);
+  const scene = useEstimate();
+  const room = useRoomStore(activeRoom);
+  const { estimate } = scene.rooms.find((r) => r.room === room)!;
+  const { surfaces } = room;
+  const many = scene.rooms.length > 1;
   const setPrice = useRoomStore((s) => s.setCustomPrice);
   const openMaterials = useRoomStore((s) => s.openMaterials);
 
   return (
     <>
       <Panel title="Розрахунок наживо" icon={<Calculator size={18} />}>
+        <RoomSelect />
         <table className="w-full text-[12px] tabular-nums">
           <thead>
             <tr className="text-left text-ink-2 align-bottom">
@@ -74,15 +79,28 @@ export default function CalculationPanel() {
         </p>
         <div className="mt-2 px-3 min-h-11 py-1.5 flex items-center justify-between gap-2 rounded-control bg-accent-soft text-accent-strong font-semibold">
           <span className="text-[13px]">
-            {estimate.hasUnknownCost ? "Разом, без невідомих цін" : "Разом"}
+            {estimate.hasUnknownCost
+              ? "Разом, без невідомих цін"
+              : many
+                ? "Ця кімната"
+                : "Разом"}
           </span>
           <span className="text-[16px] tabular-nums whitespace-nowrap">
             {uah2(estimate.total)}
           </span>
         </div>
+        {many && (
+          <p className="mt-2 px-3 flex items-baseline justify-between gap-2 text-[13px] font-semibold">
+            Усі кімнати
+            <span className="tabular-nums whitespace-nowrap">
+              {scene.hasUnknownCost && "без невідомих цін: "}
+              {uah2(scene.total)}
+            </span>
+          </p>
+        )}
       </Panel>
 
-      <Panel title="Матеріали" icon={<Layers size={18} />}>
+      <Panel title={many ? `Матеріали: ${room.name}` : "Матеріали"} icon={<Layers size={18} />}>
         <ul className="space-y-4">
           {SURFACES.map((s) => {
             const e = estimate.surfaces[s];
@@ -123,6 +141,7 @@ export default function CalculationPanel() {
                 </div>
                 <div className="mt-2">
                   <NumberField
+                    key={room.id}
                     label="Ваша ціна за одиницю"
                     unit={`грн / ${UNIT_LABELS[m.unit]}`}
                     value={priceOf(surfaces[s])}

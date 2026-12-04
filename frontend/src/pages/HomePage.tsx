@@ -24,8 +24,8 @@ const DEMO = TEMPLATES.filter((t) => t.id !== "empty");
 
 const STEPS = [
   {
-    title: "Задайте кімнату",
-    text: "Введіть довжину, ширину й висоту. Додайте двері та вікна.",
+    title: "Накресліть кімнати",
+    text: "Змініть стіни, додайте інші кімнати, двері та вікна.",
   },
   {
     title: "Розставте меблі",
@@ -80,12 +80,14 @@ function Demo() {
     () =>
       DEMO.map((t) => {
         const scene = parseProject(t.build());
-        return { id: t.id, scene, estimate: scene && estimateScene(scene) };
+        // У шаблонах одна кімната.
+        const first = scene && estimateScene(scene).rooms[0];
+        return { id: t.id, scene, first };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [version],
   );
-  const { scene, estimate } = rooms.find((r) => r.id === id)!;
+  const { scene, first } = rooms.find((r) => r.id === id)!;
 
   return (
     <section
@@ -105,7 +107,7 @@ function Demo() {
         scale={2}
         className="w-full aspect-[3/2]"
       />
-      {scene && estimate && (
+      {first && (
         <div className="p-4" aria-live="polite">
           <table className="w-full text-[13px] tabular-nums">
             <thead className="sr-only">
@@ -118,8 +120,8 @@ function Demo() {
             </thead>
             <tbody>
               {SURFACES.map((s) => {
-                const e = estimate.surfaces[s];
-                const m = findMaterial(scene.surfaces[s].materialId);
+                const e = first.estimate.surfaces[s];
+                const m = findMaterial(first.room.surfaces[s].materialId);
                 return (
                   <tr key={s} className="border-b border-line">
                     <th className="py-2 text-left font-medium">
@@ -143,12 +145,12 @@ function Demo() {
           </table>
           <p className="mt-3 flex items-baseline justify-between gap-2 font-semibold text-accent-strong">
             <span className="text-[14px]">
-              {estimate.hasUnknownCost
+              {first.estimate.hasUnknownCost
                 ? "Разом, без невідомих цін"
                 : "Матеріали разом"}
             </span>
             <span className="text-[20px] tabular-nums whitespace-nowrap">
-              {uah2(estimate.total)}
+              {uah2(first.estimate.total)}
             </span>
           </p>
           <p className="mt-1 text-[12px] text-ink-2">

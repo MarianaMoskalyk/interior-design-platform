@@ -8,6 +8,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ProjectInput } from './project-input.js';
+import { upgradeScene } from './scene-upgrade.js';
 
 const include = { materials: true } as const;
 type Row = Prisma.ProjectGetPayload<{ include: typeof include }>;
@@ -19,8 +20,13 @@ const toDto = (p: Row) => ({
   room_length: Number(p.room_length),
   room_width: Number(p.room_width),
   room_height: Number(p.room_height),
-  scene_data: p.scene_data,
+  scene_data: upgradeScene(p.scene_data, {
+    length: Number(p.room_length),
+    width: Number(p.room_width),
+    height: Number(p.room_height),
+  }),
   materials: p.materials.map((m) => ({
+    room_id: m.room_id,
     surface_type: m.surface_type,
     material_id: m.material_id,
     custom_price: m.custom_price === null ? null : Number(m.custom_price),
@@ -107,6 +113,7 @@ export class ProjectsService {
         materials: {
           create: source.materials.map((m) => ({
             material_id: m.material_id,
+            room_id: m.room_id,
             surface_type: m.surface_type,
             custom_price: m.custom_price,
           })),

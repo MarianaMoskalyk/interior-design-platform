@@ -8,7 +8,7 @@ import type { Issue } from "./validation";
 // Список потрібен кільком компонентам, а рахуємо його один раз на зміну.
 let last: {
   key: [
-    RoomStore["dimensions"],
+    RoomStore["rooms"],
     RoomStore["objects"],
     RoomStore["openings"],
   ];
@@ -16,27 +16,27 @@ let last: {
 } | null = null;
 
 function cachedIssues(
-  room: RoomStore["dimensions"],
+  rooms: RoomStore["rooms"],
   objects: RoomStore["objects"],
   openings: RoomStore["openings"],
 ) {
   if (
-    last?.key[0] !== room ||
+    last?.key[0] !== rooms ||
     last.key[1] !== objects ||
     last.key[2] !== openings
   )
     last = {
-      key: [room, objects, openings],
-      issues: findIssues(room, objects, openings),
+      key: [rooms, objects, openings],
+      issues: findIssues(rooms, objects, openings),
     };
   return last.issues;
 }
 
 export function useIssues(): Issue[] {
-  const room = useRoomStore((s) => s.dimensions);
+  const rooms = useRoomStore((s) => s.rooms);
   const objects = useRoomStore((s) => s.objects);
   const openings = useRoomStore((s) => s.openings);
-  return cachedIssues(room, objects, openings);
+  return cachedIssues(rooms, objects, openings);
 }
 
 export type Severity = Issue["severity"];

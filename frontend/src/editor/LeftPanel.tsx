@@ -7,14 +7,14 @@ import {
   DoorOpen,
   Grid2x2,
   LampFloor,
-  Ruler,
+  Plus,
   Search,
   Sofa,
   Sprout,
   Table2,
   Warehouse,
 } from "lucide-react";
-import { useRoomStore } from "../store/roomStore";
+import { activeRoom, useRoomStore } from "../store/roomStore";
 import { Button, Segmented } from "../ui";
 import { catalog } from "../store/catalog";
 import { GROUPS } from "./catalogData";
@@ -22,7 +22,8 @@ import type { CatalogItem, ObjectGroup } from "./catalogData";
 import MaterialsTab from "./MaterialsTab";
 import { startItemDrag } from "./dnd";
 import { useThumbnails } from "./thumbnails";
-import { num } from "./format";
+import { num2 } from "./format";
+import { roomArea } from "./geometry";
 
 const GROUP_ICONS = {
   sofas: Sofa,
@@ -92,19 +93,41 @@ function SectionTitle({ children }: { children: ReactNode }) {
   return <h3 className="mt-5 mb-2 text-[13px] font-semibold">{children}</h3>;
 }
 
-function Structures({ onEditRoom }: { onEditRoom: () => void }) {
-  const { length, width, height } = useRoomStore((s) => s.dimensions);
+function Structures({ onAddRoom }: { onAddRoom: () => void }) {
+  const rooms = useRoomStore((s) => s.rooms);
+  const active = useRoomStore(activeRoom);
+  const setActiveRoom = useRoomStore((s) => s.setActiveRoom);
+  const select = useRoomStore((s) => s.select);
   return (
     <>
-      <div className="rounded-xl border border-line p-3">
-        <p className="text-[13px] font-semibold">Кімната</p>
-        <p className="mt-1 mb-3 text-[13px] text-ink-2 tabular-nums">
-          {num(length)} × {num(width)} м, висота {num(height)} м
-        </p>
-        <Button className="w-full" onClick={onEditRoom}>
-          <Ruler size={16} /> Змінити розміри
-        </Button>
-      </div>
+      <h3 className="mb-2 text-[13px] font-semibold">Кімнати</h3>
+      <ul className="space-y-1.5">
+        {rooms.map((r) => (
+          <li key={r.id}>
+            <button
+              type="button"
+              aria-pressed={r.id === active.id}
+              onClick={() => {
+                select(null);
+                setActiveRoom(r.id);
+              }}
+              className={`w-full px-3 py-2 flex items-baseline justify-between gap-2 rounded-control border text-left text-[13px] ${
+                r.id === active.id
+                  ? "border-accent bg-accent-soft"
+                  : "border-line hover:border-accent-line"
+              }`}
+            >
+              <span className="min-w-0 truncate font-medium">{r.name}</span>
+              <span className="shrink-0 text-ink-2 tabular-nums">
+                {num2(roomArea(r))} м²
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Button className="w-full mt-2" onClick={onAddRoom}>
+        <Plus size={16} /> Додати кімнату
+      </Button>
       <SectionTitle>Двері</SectionTitle>
       <ItemGrid
         items={catalog.openings.filter((o) => o.category === "door")}
@@ -167,7 +190,7 @@ function Objects() {
   );
 }
 
-export default function LeftPanel(props: { onEditRoom: () => void }) {
+export default function LeftPanel(props: { onAddRoom: () => void }) {
   const tab = useRoomStore((s) => s.leftTab);
   const setTab = useRoomStore((s) => s.setLeftTab);
   return (

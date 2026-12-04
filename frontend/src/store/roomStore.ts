@@ -1,28 +1,32 @@
 import { create } from "zustand";
 import {
-  WALLS,
-  clampToRoom,
   findFreeSpot,
+  nearestSpot,
   nearestWall,
   normalizeAngle,
   objectFits,
+  ownerRoom,
   placeOpening,
+  rectangle,
   snapAngle,
   snapOffset,
   snapPosition,
-  wallLength,
 } from "../editor/geometry";
 import type {
   Opening,
-  RoomDimensions,
+  RoomShape,
   SceneObject,
+  WallPlace,
 } from "../editor/geometry";
+import { edgeOf, innerPoint } from "../editor/polygon";
+import * as edit from "../editor/roomEdit";
+import type { Edited, Layout } from "../editor/roomEdit";
 import type { Surface } from "../calc/estimate";
 import { OBJECTS, OPENINGS } from "../editor/catalogData";
 import { catalog } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
 
-export type { Opening, RoomDimensions, SceneObject };
+export type { Opening, SceneObject };
 export type Tool = "select" | "move" | "rotate" | "measure";
 
 export type LeftTab = "structures" | "objects" | "materials";
@@ -37,18 +41,31 @@ export interface SurfaceMaterial {
 const SILL_CM = 80; // типова висота підвіконня
 const NO_SPACE = "На стінах немає вільного місця для цього елемента";
 
+export interface Room extends RoomShape {
+  surfaces: Record<Surface, SurfaceMaterial>;
+}
+
+/** Вибрана стіна або кут кімнати. */
+export interface RoomPart {
+  kind: "wall" | "corner";
+  roomId: string;
+  index: number;
+}
+
 /** Частина стану, яку зберігаємо й можемо скасувати. */
 export interface SceneSlice {
-  dimensions: RoomDimensions;
+  rooms: Room[];
   objects: SceneObject[];
   openings: Opening[];
-  surfaces: Record<Surface, SurfaceMaterial>;
 }
 
 export interface RoomStore extends SceneSlice {
   projectName: string;
   leftTab: LeftTab;
   activeSurface: Surface;
+  /** Кімната, з якою працюють панелі. */
+  activeRoomId: string;
+  part: RoomPart | null;
   selectedId: string | null;
   tool: Tool;
   showAllWalls: boolean;
@@ -58,8 +75,13 @@ export interface RoomStore extends SceneSlice {
   notice: string | null;
 
   setProjectName: (name: string) => void;
-  /** Повертає текст помилки, якщо двері чи вікна не поміщаються. */
-  setDimensions: (dimensions: RoomDimensions) => string | null;
+  setActiveRoom: (id: string) => void;
+  selectPart: (part: RoomPart | null) => void;
+  /** Застосовує зміну кімнат; false — не вийшло, причину показано. */
+  editRooms: (change: (layout: Layout<Room>) => Edited<Room>) => boolean;
+  addRoom: (room: Pick<Room, "name" | "points" | "height">) => boolean;
+  renameRoom: (id: string, name: string) => void;
+  removeRoom: (id: string) => void;
   /** Точка плану в см; без неї елемент стає на вільне місце. */
   addItem: (item: CatalogItem, at?: { x: number; y: number }) => void;
   updateObject: (
@@ -70,7 +92,7 @@ export interface RoomStore extends SceneSlice {
   dragObject: (id: string, at: { x?: number; y?: number }, free: boolean) => void;
   dragOpening: (
     id: string,
-    at: { wall: Opening["wall"]; offset: number },
+    at: WallPlace,
     free: boolean,
   ) => void;
   rotateObject: (id: string, rotation: number, free: boolean) => void;
@@ -110,9 +132,8 @@ function makeObject(item: CatalogItem, x = 0, y = 0, rotation = 0): SceneObject 
 
 function makeOpening(
   item: CatalogItem,
-  wall: Opening["wall"],
-  offset: number,
-  room: RoomDimensions,
+  { roomId, edge, offset }: WallPlace,
+  room: RoomShape,
 ): Opening {
   const kind = item.category === "door" ? "door" : "window";
   const free = Math.max(0, room.height * 100 - item.height);
@@ -121,7 +142,8 @@ function makeOpening(
     itemId: item.id,
     name: item.name,
     kind,
-    wall,
+    roomId,
+    edge,
     offset,
     width: item.width,
     height: item.height,
@@ -142,12 +164,52 @@ function makeSurface(materialId: string | null): SurfaceMaterial {
   };
 }
 
+const makeSurfaces = (
+  floor: string | null = null,
+  wall: string | null = null,
+  ceiling: string | null = null,
+) => ({
+  floor: makeSurface(floor),
+  wall: makeSurface(wall),
+  ceiling: makeSurface(ceiling),
+});
+
 // Приклад кімнати для роботи без сервера.
-const START_ROOM: RoomDimensions = { length: 6, width: 4.5, height: 2.7 };
+const START_ROOM: Room = {
+  id: "room-1",
+  name: "Вітальня",
+  height: 2.7,
+  points: rectangle(0, 0, 600, 450),
+  surfaces: makeSurfaces("laminate", "wall-paint", "ceiling-paint"),
+};
+const startOpening = (itemId: string, edge: number, offset: number) =>
+  makeOpening(byId(itemId), { roomId: START_ROOM.id, edge, offset }, START_ROOM);
+
+export const activeRoom = (s: Pick<RoomStore, "rooms" | "activeRoomId">) =>
+  s.rooms.find((r) => r.id === s.activeRoomId) ?? s.rooms[0];
+
+/** Змінює поверхню активної кімнати. */
+const withSurface = (
+  s: RoomStore,
+  surface: Surface,
+  patch: Partial<SurfaceMaterial>,
+) => ({
+  rooms: s.rooms.map((r) =>
+    r === activeRoom(s)
+      ? {
+          ...r,
+          surfaces: {
+            ...r.surfaces,
+            [surface]: { ...r.surfaces[surface], ...patch },
+          },
+        }
+      : r,
+  ),
+});
 
 export const useRoomStore = create<RoomStore>((set, get) => ({
   projectName: "Вітальня",
-  dimensions: START_ROOM,
+  rooms: [START_ROOM],
   objects: [
     makeObject(byId("rug"), 300, 210),
     makeObject(byId("sofa"), 300, 70),
@@ -157,16 +219,13 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     makeObject(byId("bookshelf"), 25, 260, 270),
   ],
   openings: [
-    makeOpening(byId("window-wide"), "north", 300, START_ROOM),
-    makeOpening(byId("door-single"), "east", 350, START_ROOM),
+    startOpening("window-wide", 0, 300),
+    startOpening("door-single", 1, 350),
   ],
-  surfaces: {
-    floor: makeSurface("laminate"),
-    wall: makeSurface("wall-paint"),
-    ceiling: makeSurface("ceiling-paint"),
-  },
   leftTab: "objects",
   activeSurface: "floor",
+  activeRoomId: START_ROOM.id,
+  part: null,
   selectedId: null,
   tool: "move",
   showAllWalls: false,
@@ -177,40 +236,78 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
 
   setProjectName: (projectName) => set({ projectName }),
 
-  setDimensions: (dimensions) => {
-    const openings: Opening[] = [];
-    for (const o of get().openings) {
-      const placed = placeOpening(o, openings, dimensions);
-      if (!placed)
-        return `«${o.name}» не поміщається в кімнату таких розмірів. Зменште або видаліть цей елемент.`;
-      openings.push(placed);
-    }
+  setActiveRoom: (activeRoomId) =>
     set((s) => ({
-      dimensions,
-      openings,
-      objects: s.objects.map((o) => clampToRoom(o, dimensions)),
+      activeRoomId,
+      part: s.part?.roomId === activeRoomId ? s.part : null,
+    })),
+
+  selectPart: (part) =>
+    set((s) => ({
+      part,
+      selectedId: null,
+      activeRoomId: part?.roomId ?? s.activeRoomId,
+    })),
+
+  editRooms: (change) => {
+    const { rooms, objects, openings } = get();
+    const { layout, error } = change({ rooms, objects, openings });
+    set(layout ? { ...layout, notice: null } : { notice: error });
+    return layout !== null;
+  },
+
+  addRoom: (room) => {
+    const id = crypto.randomUUID();
+    const { editRooms, activeRoomId } = get();
+    const added = editRooms((layout) =>
+      edit.addRoom(
+        layout,
+        { ...room, id, surfaces: makeSurfaces() },
+        activeRoomId,
+      ),
+    );
+    if (added) set({ activeRoomId: id, part: null, selectedId: null });
+    return added;
+  },
+
+  renameRoom: (id, name) =>
+    set((s) => ({
+      rooms: s.rooms.map((r) => (r.id === id ? { ...r, name } : r)),
+    })),
+
+  removeRoom: (id) => {
+    if (!get().editRooms((layout) => edit.removeRoom(layout, id))) return;
+    set((s) => ({
+      part: null,
+      selectedId: null,
+      activeRoomId: activeRoom(s).id,
     }));
-    return null;
   },
 
   addItem: (item, at) => {
-    const { dimensions: room, objects, openings } = get();
+    const { rooms, objects, openings, snap } = get();
     if (item.category === "door" || item.category === "window") {
-      const first = at && nearestWall(at.x, at.y, room);
-      // Без точки пробуємо центри стін по черзі.
-      const tries = first
-        ? [first]
-        : WALLS.map((wall) => ({ wall, offset: wallLength(wall, room) / 2 }));
-      for (const { wall, offset } of tries) {
+      const room = activeRoom(get());
+      // Без точки пробуємо центри стін активної кімнати по черзі.
+      const tries = at
+        ? [nearestWall(at, rooms)]
+        : room.points.map((_, edge) => ({
+            roomId: room.id,
+            edge,
+            offset: edgeOf(room.points, edge).length / 2,
+          }));
+      for (const place of tries) {
+        const owner = rooms.find((r) => r.id === place.roomId)!;
         const placed = placeOpening(
-          makeOpening(item, wall, offset, room),
+          makeOpening(item, place, owner),
           openings,
-          room,
+          rooms,
         );
         if (placed) {
           set({
             openings: [...openings, placed],
             selectedId: placed.id,
+            part: null,
             notice: null,
           });
           return;
@@ -219,47 +316,54 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       set({ notice: NO_SPACE });
       return;
     }
-    const draft = makeObject(item, at?.x, at?.y);
+    const room = at ? ownerRoom(rooms, at) : activeRoom(get());
+    const start = at ?? innerPoint(room.points);
+    const draft = makeObject(item, start.x, start.y);
     if (!objectFits(draft, room)) {
       set({ notice: `«${item.name}» не поміщається в цю кімнату` });
       return;
     }
     const placed = at
-      ? clampToRoom(
-          get().snap ? { ...draft, ...snapPosition(draft, room) } : draft,
-          room,
+      ? nearestSpot(
+          snap ? { ...draft, ...snapPosition(draft, room.points) } : draft,
+          room.points,
         )
       : findFreeSpot(draft, objects, room);
+    if (!placed) return;
     set({
       objects: [...objects, placed],
       selectedId: placed.id,
+      activeRoomId: room.id,
+      part: null,
       notice: null,
     });
   },
 
   updateObject: (id, patch) => {
-    const { objects, dimensions } = get();
+    const { objects, rooms } = get();
     const current = objects.find((o) => o.id === id);
     if (!current) return;
     const next = { ...current, ...patch };
     next.rotation = normalizeAngle(next.rotation);
-    const resized =
-      next.width !== current.width ||
-      next.depth !== current.depth ||
-      next.height !== current.height;
-    if (resized && !objectFits(next, dimensions)) {
-      set({ notice: "З такими розмірами об'єкт не поміститься в кімнату" });
+    const room = ownerRoom(rooms, next);
+    const moved = next.x !== current.x || next.y !== current.y;
+    const tooTall =
+      next.height !== current.height && next.height > room.height * 100 + 0.05;
+    const placed = tooTall ? null : nearestSpot(next, room.points);
+    if (!placed) {
+      // Під час руху об'єкт просто лишається на місці.
+      if (!moved)
+        set({ notice: "З такими розмірами об'єкт не поміститься в кімнату" });
       return;
     }
-    const placed = clampToRoom(next, dimensions);
     set({ objects: objects.map((o) => (o.id === id ? placed : o)) });
   },
 
   updateOpening: (id, patch, quiet) => {
-    const { openings, dimensions } = get();
+    const { openings, rooms } = get();
     const current = openings.find((o) => o.id === id);
     if (!current) return;
-    const placed = placeOpening({ ...current, ...patch }, openings, dimensions);
+    const placed = placeOpening({ ...current, ...patch }, openings, rooms);
     if (placed)
       set({ openings: openings.map((o) => (o.id === id ? placed : o)) });
     else if (!quiet)
@@ -267,14 +371,15 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   },
 
   dragObject: (id, at, free) => {
-    const { objects, dimensions, snap, updateObject } = get();
+    const { objects, rooms, snap, updateObject } = get();
     const o = objects.find((x) => x.id === id);
     if (!o) return;
     if (!snap || free) {
-      updateObject(id, at);
+      updateObject(id, { x: at.x ?? o.x, y: at.y ?? o.y });
       return;
     }
-    const snapped = snapPosition({ ...o, ...at }, dimensions);
+    const next = { ...o, x: at.x ?? o.x, y: at.y ?? o.y };
+    const snapped = snapPosition(next, ownerRoom(rooms, next).points);
     // Вісь, якою не рухають, не чіпаємо.
     updateObject(id, {
       x: at.x === undefined ? o.x : snapped.x,
@@ -283,12 +388,12 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   },
 
   dragOpening: (id, at, free) => {
-    const { openings, dimensions, snap, updateOpening } = get();
+    const { openings, rooms, snap, updateOpening } = get();
     const o = openings.find((x) => x.id === id);
     if (!o) return;
     const next = { ...o, ...at };
-    const offset = snap && !free ? snapOffset(next, dimensions) : at.offset;
-    updateOpening(id, { wall: at.wall, offset }, true);
+    const offset = snap && !free ? snapOffset(next, rooms) : at.offset;
+    updateOpening(id, { ...at, offset }, true);
   },
 
   rotateObject: (id, rotation, free) => {
@@ -297,20 +402,18 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   },
 
   duplicateSelected: () => {
-    const { objects, openings, dimensions, selectedId } = get();
+    const { objects, openings, rooms, selectedId } = get();
     const id = crypto.randomUUID();
     const object = objects.find((o) => o.id === selectedId);
     if (object) {
       const copy = { ...object, id, x: object.x + 20, y: object.y + 20 };
-      set({
-        objects: [...objects, clampToRoom(copy, dimensions)],
-        selectedId: id,
-      });
+      const placed = nearestSpot(copy, ownerRoom(rooms, object).points);
+      if (placed) set({ objects: [...objects, placed], selectedId: id });
       return;
     }
     const opening = openings.find((o) => o.id === selectedId);
     if (!opening) return;
-    const placed = placeOpening({ ...opening, id }, openings, dimensions);
+    const placed = placeOpening({ ...opening, id }, openings, rooms);
     if (placed) set({ openings: [...openings, placed], selectedId: id });
     else set({ notice: NO_SPACE });
   },
@@ -318,33 +421,40 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   toggleSnap: () => set((s) => ({ snap: !s.snap })),
 
   assignMaterial: (surface, materialId) =>
-    set((s) => ({
-      surfaces: { ...s.surfaces, [surface]: makeSurface(materialId) },
-    })),
+    set((s) => withSurface(s, surface, makeSurface(materialId))),
   setMaterialColor: (surface, color) =>
-    set((s) => ({
-      surfaces: { ...s.surfaces, [surface]: { ...s.surfaces[surface], color } },
-    })),
+    set((s) => withSurface(s, surface, { color })),
   setCustomPrice: (surface, customPrice) =>
-    set((s) => ({
-      surfaces: {
-        ...s.surfaces,
-        [surface]: { ...s.surfaces[surface], customPrice },
-      },
-    })),
+    set((s) => withSurface(s, surface, { customPrice })),
   setLeftTab: (leftTab) => set({ leftTab }),
   setActiveSurface: (activeSurface) => set({ activeSurface }),
   openMaterials: (activeSurface) =>
     set({ activeSurface, leftTab: "materials" }),
 
-  removeSelected: () =>
+  removeSelected: () => {
+    const { part, editRooms } = get();
+    if (part) {
+      if (
+        part.kind === "corner" &&
+        editRooms((l) => edit.removeCorner(l, part.roomId, part.index))
+      )
+        set({ part: null });
+      return;
+    }
     set((s) => ({
       objects: s.objects.filter((o) => o.id !== s.selectedId),
       openings: s.openings.filter((o) => o.id !== s.selectedId),
       selectedId: null,
-    })),
+    }));
+  },
 
-  select: (selectedId) => set({ selectedId }),
+  select: (selectedId) =>
+    set((s) => {
+      const object = s.objects.find((o) => o.id === selectedId);
+      const opening = s.openings.find((o) => o.id === selectedId);
+      const room = object ? ownerRoom(s.rooms, object).id : opening?.roomId;
+      return { selectedId, part: null, activeRoomId: room ?? s.activeRoomId };
+    }),
   setTool: (tool) => set({ tool }),
   toggleWalls: () => set((s) => ({ showAllWalls: !s.showAllWalls })),
   setNotice: (notice) => set({ notice }),

@@ -46,19 +46,17 @@ const scene = (): SavedScene => {
   const s = useRoomStore.getState();
   return {
     projectName: s.projectName,
-    dimensions: s.dimensions,
+    rooms: s.rooms,
     objects: s.objects,
     openings: s.openings,
-    surfaces: s.surfaces,
   };
 };
 
 const same = (a: SavedScene, b: SavedScene) =>
   a.projectName === b.projectName &&
-  a.dimensions === b.dimensions &&
+  a.rooms === b.rooms &&
   a.objects === b.objects &&
-  a.openings === b.openings &&
-  a.surfaces === b.surfaces;
+  a.openings === b.openings;
 
 export const isDirty = () =>
   projectId !== null && saved !== null && !same(saved, scene());
@@ -140,6 +138,8 @@ function show(next: SavedScene) {
   useRoomStore.setState({
     ...next,
     selectedId: null,
+    part: null,
+    activeRoomId: next.rooms[0].id,
     tool: "move",
     leftTab: "objects",
     notice: null,
@@ -205,10 +205,9 @@ export function openLocal() {
   saved = null;
   show({
     projectName: initial.projectName,
-    dimensions: initial.dimensions,
+    rooms: initial.rooms,
     objects: initial.objects,
     openings: initial.openings,
-    surfaces: initial.surfaces,
   });
   useSync.setState({ load: "ready", save: "local", error: null, viewOnly: false });
 }

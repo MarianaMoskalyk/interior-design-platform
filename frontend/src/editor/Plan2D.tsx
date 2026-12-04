@@ -3,13 +3,40 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { Maximize, Minus, Plus } from "lucide-react";
 import { beginAction, endAction } from "../store/history";
 import { modelOf } from "../store/catalog";
-import { useRoomStore } from "../store/roomStore";
+import { activeRoom, useRoomStore } from "../store/roomStore";
+import type { Room } from "../store/roomStore";
 import { IconButton } from "../ui";
 import { num2 } from "./format";
 import { allowItemDrop, droppedItem } from "./dnd";
 import { SEVERITY_COLOR, useSeverity } from "./useIssues";
-import { isDoubleDoor, nearestWall, wallAnchor } from "./geometry";
-import type { Opening, SceneObject } from "./geometry";
+import {
+  halfExtents,
+  isDoubleDoor,
+  nearestWall,
+  roomArea,
+  roomAt,
+  toGrid,
+  wallAnchor,
+} from "./geometry";
+import type { Opening, Point, SceneObject } from "./geometry";
+import {
+  boundsOf,
+  contains,
+  edgesOf,
+  innerPoint,
+  nearestOnWalls,
+  outline,
+} from "./polygon";
+import {
+  moveCorner,
+  moveRoom,
+  moveWall,
+  snapCorner,
+  snapRoom,
+  snapWall,
+  splitWall,
+} from "./roomEdit";
+import type { Layout } from "./roomEdit";
 
 const WALL = 12; // товщина стіни на плані, см
 const RULER = 24; // товщина лінійки, px
@@ -105,28 +132,73 @@ function OpeningSymbol({ o }: { o: Opening }) {
 }
 
 type Grab = (id: string, e: ReactPointerEvent) => void;
+type GrabWall = (roomId: string, index: number, e: ReactPointerEvent) => void;
 
-function RoomAndObjects({ onGrab }: { onGrab?: Grab }) {
-  const room = useRoomStore((s) => s.dimensions);
+const path = (pts: Point[]) =>
+  `M${pts.map((p) => `${p.x} ${p.y}`).join("L")}Z`;
+
+/** Стіни; активну кімнату малюємо останньою, щоб спільна стіна була її. */
+function Walls({ onGrab }: { onGrab?: GrabWall }) {
+  const rooms = useRoomStore((s) => s.rooms);
+  const active = useRoomStore(activeRoom);
+  const part = useRoomStore((s) => s.part);
+  const ordered = [...rooms.filter((r) => r !== active), active];
+  return ordered.map((room) => (
+    <g key={room.id}>
+      <path
+        fillRule="evenodd"
+        fill={INK}
+        d={path(outline(room.points, WALL)) + path(room.points)}
+        pointerEvents="none"
+      />
+      {onGrab &&
+        edgesOf(room.points).map((e, i) => {
+          const chosen =
+            part?.kind === "wall" && part.roomId === room.id && part.index === i;
+          const dx = (-e.nx * WALL) / 2;
+          const dy = (-e.ny * WALL) / 2;
+          return (
+            <line
+              key={i}
+              x1={e.a.x + dx}
+              y1={e.a.y + dy}
+              x2={e.b.x + dx}
+              y2={e.b.y + dy}
+              stroke={chosen ? ACCENT : "transparent"}
+              strokeWidth={WALL}
+              style={{
+                cursor:
+                  Math.abs(e.nx) > 0.7 ? "ew-resize" : "ns-resize",
+              }}
+              onPointerDown={(ev) => onGrab(room.id, i, ev)}
+            />
+          );
+        })}
+    </g>
+  ));
+}
+
+function RoomAndObjects({
+  onGrab,
+  onGrabWall,
+}: {
+  onGrab?: Grab;
+  onGrabWall?: GrabWall;
+}) {
+  const rooms = useRoomStore((s) => s.rooms);
   const objects = useRoomStore((s) => s.objects);
   const selectedId = useRoomStore((s) => s.selectedId);
   const openings = useRoomStore((s) => s.openings);
   const severity = useSeverity();
-  const L = room.length * 100;
-  const W = room.width * 100;
   // Килими лежать під рештою об'єктів.
   const ordered = [...objects].sort(
     (a, b) => Number(modelOf(b.itemId) === "rug") - Number(modelOf(a.itemId) === "rug"),
   );
   return (
     <>
-      <path
-        fillRule="evenodd"
-        fill={INK}
-        d={`M${-WALL} ${-WALL}H${L + WALL}V${W + WALL}H${-WALL}ZM0 0V${W}H${L}V0Z`}
-      />
+      <Walls onGrab={onGrabWall} />
       {openings.map((o) => {
-        const a = wallAnchor(o.wall, o.offset, room);
+        const a = wallAnchor(o, rooms);
         const sel = o.id === selectedId;
         const bad = severity.get(o.id);
         return (
@@ -165,7 +237,8 @@ function RoomAndObjects({ onGrab }: { onGrab?: Grab }) {
 }
 
 export function MiniPlan({ onOpen }: { onOpen: () => void }) {
-  const { length, width } = useRoomStore((s) => s.dimensions);
+  const rooms = useRoomStore((s) => s.rooms);
+  const b = boundsOf(rooms.flatMap((r) => r.points));
   const pad = WALL + 6;
   return (
     <button
@@ -176,7 +249,7 @@ export function MiniPlan({ onOpen }: { onOpen: () => void }) {
       <span className="block mb-1.5 text-[12px] font-medium">2D-план</span>
       <svg
         className="block w-full h-24"
-        viewBox={`${-pad} ${-pad} ${length * 100 + pad * 2} ${width * 100 + pad * 2}`}
+        viewBox={`${b.minX - pad} ${b.minY - pad} ${b.width + pad * 2} ${b.height + pad * 2}`}
       >
         <RoomAndObjects />
       </svg>
@@ -289,13 +362,89 @@ function Ruler({
   );
 }
 
-interface Point {
-  x: number;
-  y: number;
+/** Розміри стін активної кімнати: зовні, а біля сусідньої кімнати — всередині. */
+function WallSizes({ scale }: { scale: number }) {
+  const room = useRoomStore(activeRoom);
+  const rooms = useRoomStore((s) => s.rooms);
+  const off = WALL + 22 / scale;
+  const inner = 14 / scale;
+  return edgesOf(room.points).map((e, i) => {
+    const mx = (e.a.x + e.b.x) / 2;
+    const my = (e.a.y + e.b.y) / 2;
+    const busy = rooms.some((r) =>
+      contains(r.points, { x: mx - e.nx * off, y: my - e.ny * off }),
+    );
+    const d = busy ? inner : -off;
+    return (
+      <Dimension
+        key={i}
+        x1={e.a.x + e.nx * d}
+        y1={e.a.y + e.ny * d}
+        x2={e.b.x + e.nx * d}
+        y2={e.b.y + e.ny * d}
+        text={`${i + 1}: ${num2(e.length / 100)} м`}
+        scale={scale}
+      />
+    );
+  });
+}
+
+/** Назва й площа кімнати; за підпис кімнату можна перетягнути. */
+function RoomLabel({
+  room,
+  active,
+  scale,
+  onGrab,
+}: {
+  room: Room;
+  active: boolean;
+  scale: number;
+  onGrab?: (room: Room, e: ReactPointerEvent) => void;
+}) {
+  const area = `${num2(roomArea(room))} м²`;
+  const px = 1 / scale;
+  const w = (Math.max(room.name.length, area.length) * 7 + 14) * px;
+  // Підпис обходить меблі, щоб не заважав їх брати.
+  const objects = useRoomStore((s) => s.objects);
+  const p = useMemo(
+    () =>
+      innerPoint(room.points, (q) =>
+        objects.every((o) => {
+          const { hx, hy } = halfExtents(o);
+          return (
+            modelOf(o.itemId) === "rug" ||
+            Math.abs(o.x - q.x) > hx + w / 2 ||
+            Math.abs(o.y - q.y) > hy + 18 / scale
+          );
+        }),
+      ),
+    [room.points, objects, w, scale],
+  );
+  return (
+    <g
+      transform={`translate(${p.x} ${p.y})`}
+      fontSize={12 * px}
+      textAnchor="middle"
+      fill={active ? ACCENT : MUTED}
+      style={onGrab && { cursor: "move" }}
+      onPointerDown={onGrab && ((e) => onGrab(room, e))}
+    >
+      <title>Потягніть, щоб пересунути кімнату</title>
+      <rect x={-w / 2} y={-17 * px} width={w} height={35 * px} rx={5 * px} fill="#fff" fillOpacity={0.8} />
+      <text y={-3 * px} fontWeight={600}>
+        {room.name}
+      </text>
+      <text y={12 * px}>{area}</text>
+    </g>
+  );
 }
 
 export default function Plan2D() {
-  const room = useRoomStore((s) => s.dimensions);
+  const rooms = useRoomStore((s) => s.rooms);
+  const active = useRoomStore(activeRoom);
+  const part = useRoomStore((s) => s.part);
+  const selectPart = useRoomStore((s) => s.selectPart);
+  const setActiveRoom = useRoomStore((s) => s.setActiveRoom);
   const tool = useRoomStore((s) => s.tool);
   const select = useRoomStore((s) => s.select);
   const addItem = useRoomStore((s) => s.addItem);
@@ -304,13 +453,13 @@ export default function Plan2D() {
   const selected = useRoomStore((s) =>
     s.objects.find((o) => o.id === s.selectedId),
   );
-  const L = room.length * 100;
-  const W = room.width * 100;
 
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [custom, setCustom] = useState<{ key: string; view: View } | null>(null);
   const [measure, setMeasure] = useState<{ a: Point; b: Point } | null>(null);
+  // Масштаб підбираємо під план лише на вимогу, щоб він не стрибав під час руху стін.
+  const [fitTurn, setFitTurn] = useState(0);
   const drag = useRef<
     | { kind: "pan"; px: number; py: number; view: View; moved: boolean }
     | { kind: "measure" }
@@ -322,23 +471,38 @@ export default function Plan2D() {
         py: number;
         moved: boolean;
       }
+    | {
+        kind: "wall" | "corner" | "room";
+        roomId: string;
+        index: number;
+        base: Layout<Room>; // планування на початку руху
+        from: Point;
+        px: number;
+        py: number;
+        moved: boolean;
+      }
     | null
   >(null);
 
   const fitted = useMemo((): View | null => {
     if (!size.w || !size.h) return null;
+    const b = boundsOf(
+      useRoomStore.getState().rooms.flatMap((r) => r.points),
+    );
     return {
-      cx: L / 2,
-      cy: W / 2,
+      cx: b.cx,
+      cy: b.cy,
       scale: Math.min(
-        (size.w - RULER) / (L + MARGIN * 2),
-        (size.h - RULER) / (W + MARGIN * 2),
+        (size.w - RULER) / (b.width + MARGIN * 2),
+        (size.h - RULER) / (b.height + MARGIN * 2),
       ),
     };
-  }, [size, L, W]);
+    // Нова чи видалена кімната — теж привід показати весь план.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size, rooms.length, fitTurn]);
 
-  // Власний масштаб діє, доки не зміниться розмір кімнати чи вікна.
-  const viewKey = `${size.w}:${size.h}:${L}:${W}`;
+  // Власний масштаб діє, доки не зміниться кількість кімнат чи розмір вікна.
+  const viewKey = `${size.w}:${size.h}:${rooms.length}:${fitTurn}`;
   const v = custom?.key === viewKey ? custom.view : fitted;
   const setView = useCallback(
     (update: (current: View) => View) =>
@@ -412,6 +576,85 @@ export default function Plan2D() {
     };
   };
 
+  const grabRoom = (
+    kind: "wall" | "corner" | "room",
+    roomId: string,
+    index: number,
+    e: ReactPointerEvent,
+  ) => {
+    if (e.button !== 0 || !v) return;
+    e.stopPropagation();
+    svg.current!.setPointerCapture(e.pointerId);
+    if (kind === "room") {
+      select(null);
+      setActiveRoom(roomId);
+    } else selectPart({ kind, roomId, index });
+    const { rooms, objects, openings } = useRoomStore.getState();
+    beginAction();
+    drag.current = {
+      kind,
+      roomId,
+      index,
+      base: { rooms, objects, openings },
+      from: local(e),
+      px: e.clientX,
+      py: e.clientY,
+      moved: false,
+    };
+  };
+
+  /** Новий стан кімнат, якщо вказівник прийшов у точку p. */
+  const reshaped = (
+    d: Extract<typeof drag.current, { base: Layout<Room> }>,
+    p: Point,
+    free: boolean,
+  ) => {
+    const { base, roomId, index } = d;
+    const dx = p.x - d.from.x;
+    const dy = p.y - d.from.y;
+    const room = base.rooms.find((r) => r.id === roomId)!;
+    if (d.kind === "room") {
+      const to = { x: dx, y: dy };
+      const by = free ? to : snapRoom(base, roomId, to);
+      return moveRoom(base, roomId, by.x, by.y);
+    }
+    if (d.kind === "corner") {
+      const to = { x: room.points[index].x + dx, y: room.points[index].y + dy };
+      return moveCorner(
+        base,
+        roomId,
+        index,
+        free ? to : snapCorner(base, roomId, index, to),
+      );
+    }
+    const e = edgesOf(room.points)[index];
+    const out = -(dx * e.nx + dy * e.ny);
+    return moveWall(
+      base,
+      roomId,
+      index,
+      free ? out : snapWall(base, roomId, index, out),
+    );
+  };
+
+  const onDouble = (e: React.MouseEvent) => {
+    if (!v || measuring) return;
+    const p = local(e);
+    // Стіна — смуга назовні від контуру; подвійний клік по ній додає кут.
+    for (const room of [active, ...rooms.filter((r) => r !== active)]) {
+      const hit = nearestOnWalls(room.points, p);
+      if (hit.distance > WALL + 2 || contains(room.points, p)) continue;
+      const edge = edgesOf(room.points)[hit.edge];
+      const at = toGrid(
+        Math.hypot(hit.point.x - edge.a.x, hit.point.y - edge.a.y),
+      );
+      const index = hit.edge;
+      if (useRoomStore.getState().editRooms((l) => splitWall(l, room.id, index, at)))
+        selectPart({ kind: "corner", roomId: room.id, index: index + 1 });
+      return;
+    }
+  };
+
   const onDrop = (e: React.DragEvent) => {
     const item = droppedItem(e);
     if (!item || !v) return;
@@ -457,7 +700,19 @@ export default function Plan2D() {
           { x: p.x + d.grab.x, y: p.y + d.grab.y },
           e.shiftKey,
         );
-      else dragOpening(d.id, nearestWall(p.x, p.y, room), e.shiftKey);
+      else dragOpening(d.id, nearestWall(p, rooms), e.shiftKey);
+      return;
+    }
+    if (d.kind !== "pan") {
+      if (Math.hypot(e.clientX - d.px, e.clientY - d.py) > 3) d.moved = true;
+      if (!d.moved) return;
+      const { layout } = reshaped(d, local(e), e.shiftKey || !useRoomStore.getState().snap);
+      if (!layout) return; // так не можна: лишаємо останнє вдале положення
+      useRoomStore.setState(layout);
+      const count = (l: Layout) =>
+        l.rooms.find((r) => r.id === d.roomId)!.points.length;
+      // Стіна додала сходинку, тому номери змінилися.
+      if (count(layout) !== count(d.base)) selectPart(null);
       return;
     }
     const dx = e.clientX - d.px;
@@ -471,28 +726,32 @@ export default function Plan2D() {
       }));
   };
 
-  const onUp = () => {
+  const onUp = (e: ReactPointerEvent) => {
     const d = drag.current;
-    if (d?.kind === "pan" && !d.moved) select(null);
-    if (d?.kind === "element") endAction();
+    if (d?.kind === "pan" && !d.moved) {
+      select(null);
+      const room = v && roomAt(rooms, local(e));
+      if (room) setActiveRoom(room.id);
+    }
+    if (d && d.kind !== "pan" && d.kind !== "measure") endAction();
     drag.current = null;
   };
 
   const measuring = tool === "measure";
-  const off = v ? Math.max(45, 26 / v.scale) : 45;
 
   return (
     <div className="absolute inset-0 bg-surface">
       <svg
         ref={svg}
         role="img"
-        aria-label={`План кімнати ${num2(room.length)} на ${num2(room.width)} м`}
+        aria-label={`План, кімнат: ${rooms.length}`}
         className="block size-full touch-none select-none"
         style={{ cursor: measuring ? "crosshair" : "grab" }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
+        onDoubleClick={onDouble}
         onDragOver={allowItemDrop}
         onDrop={onDrop}
       >
@@ -520,12 +779,46 @@ export default function Plan2D() {
                     />
                   ),
               )}
-              <RoomAndObjects onGrab={measuring ? undefined : onGrab} />
-
-              <Dimension x1={0} y1={-off} x2={L} y2={-off} text={`${num2(room.length)} м`} scale={v.scale} />
-              <Dimension x1={0} y1={W + off} x2={L} y2={W + off} text={`${num2(room.length)} м`} scale={v.scale} />
-              <Dimension x1={-off} y1={0} x2={-off} y2={W} text={`${num2(room.width)} м`} scale={v.scale} />
-              <Dimension x1={L + off} y1={0} x2={L + off} y2={W} text={`${num2(room.width)} м`} scale={v.scale} />
+              <RoomAndObjects
+                onGrab={measuring ? undefined : onGrab}
+                onGrabWall={
+                  measuring
+                    ? undefined
+                    : (id, i, e) => grabRoom("wall", id, i, e)
+                }
+              />
+              {rooms.map((r) => (
+                <RoomLabel
+                  key={r.id}
+                  room={r}
+                  active={r === active}
+                  scale={v.scale}
+                  onGrab={
+                    measuring ? undefined : (x, e) => grabRoom("room", x.id, 0, e)
+                  }
+                />
+              ))}
+              <WallSizes scale={v.scale} />
+              {!measuring &&
+                active.points.map((p, i) => {
+                  const chosen =
+                    part?.kind === "corner" &&
+                    part.roomId === active.id &&
+                    part.index === i;
+                  return (
+                    <circle
+                      key={i}
+                      cx={p.x}
+                      cy={p.y}
+                      r={6 / v.scale}
+                      fill={chosen ? ACCENT : "#fff"}
+                      stroke={ACCENT}
+                      strokeWidth={2 / v.scale}
+                      style={{ cursor: "move" }}
+                      onPointerDown={(e) => grabRoom("corner", active.id, i, e)}
+                    />
+                  );
+                })}
 
               {selected && (
                 <g
@@ -582,7 +875,7 @@ export default function Plan2D() {
       <p className="absolute top-9 right-3 px-2.5 py-1 rounded-lg bg-surface/95 border border-line text-[12px] text-ink-2 pointer-events-none">
         {measuring
           ? "Проведіть мишею від точки до точки. Shift — рівна лінія."
-          : `Площа підлоги ${num2(room.length * room.width)} м²`}
+          : `Площа підлоги ${num2(rooms.reduce((sum, r) => sum + roomArea(r), 0))} м²`}
       </p>
       <div className="absolute bottom-20 right-4 p-1.5 flex flex-col gap-1 rounded-panel bg-surface border border-line shadow-lg">
         <IconButton label="Збільшити" onClick={() => zoom(1.25)}>
@@ -591,7 +884,7 @@ export default function Plan2D() {
         <IconButton label="Зменшити" onClick={() => zoom(0.8)}>
           <Minus size={18} />
         </IconButton>
-        <IconButton label="Показати весь план" onClick={() => setCustom(null)}>
+        <IconButton label="Показати весь план" onClick={() => setFitTurn((n) => n + 1)}>
           <Maximize size={17} />
         </IconButton>
       </div>

@@ -38,8 +38,21 @@ export function EstimateTables({ estimate: e }: { estimate: EstimateList }) {
             </tr>
           </thead>
           <tbody>
-            {e.materials.map((m) => (
-              <tr key={m.surface} className="border-t border-line">
+            {e.rooms.map((room) => [
+              e.rooms.length > 1 && (
+                <tr key={room.id} className="border-t border-line bg-canvas">
+                  <th colSpan={6} className={`${TD} text-left font-semibold`}>
+                    {room.name}, {num2(room.area)} м²
+                  </th>
+                  <td className={`${TD} text-right whitespace-nowrap font-semibold`}>
+                    {uah2(room.total)}
+                  </td>
+                </tr>
+              ),
+              ...e.materials
+                .filter((m) => m.roomId === room.id)
+                .map((m) => (
+              <tr key={`${room.id}:${m.surface}`} className="border-t border-line">
                 <th className={`${TD} text-left font-medium`}>
                   {SURFACE_LABELS[m.surface]}
                 </th>
@@ -71,7 +84,8 @@ export function EstimateTables({ estimate: e }: { estimate: EstimateList }) {
                   {m.cost === null ? "—" : uah2(m.cost)}
                 </td>
               </tr>
-            ))}
+                )),
+            ])}
           </tbody>
         </table>
       </div>
@@ -83,10 +97,10 @@ export function EstimateTables({ estimate: e }: { estimate: EstimateList }) {
       </p>
       <p className="mt-2 text-[13px] text-ink-2">
         Від площі стін віднято двері та вікна: {num2(e.openingsArea)} м².
-        Кількість округлено до цілої одиниці. Меблі й роботу не враховано.
+        Кількість округлено до цілої одиниці{e.rooms.length > 1 && " для кожної кімнати окремо"}. Меблі й роботу не враховано.
       </p>
 
-      <Items title="Меблі та декор" rows={e.items} empty="У кімнаті ще немає предметів." />
+      <Items title="Меблі та декор" rows={e.items} empty="Предметів ще немає." />
       <Items title="Двері та вікна" rows={e.openings} empty="Дверей і вікон немає." />
     </>
   );

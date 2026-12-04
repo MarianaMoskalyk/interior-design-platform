@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { rectangle } from "../editor/geometry";
 import {
   estimateRoom,
   estimateSurface,
@@ -9,7 +10,11 @@ import {
   wallsArea,
 } from "./estimate";
 
-const room = { length: 6, width: 4.5, height: 2.7 };
+const rect = (length: number, width: number, height: number) => ({
+  points: rectangle(0, 0, length * 100, width * 100),
+  height,
+});
+const room = rect(6, 4.5, 2.7);
 const door = { width: 90, height: 210 }; // 1,89 м²
 const window_ = { width: 180, height: 140 }; // 2,52 м²
 
@@ -28,12 +33,19 @@ describe("площі", () => {
     expect(wallsArea(room, [door, window_])).toBe(52.29);
   });
   it("стіни не бувають від'ємними", () => {
-    const tiny = { length: 1, width: 1, height: 1 };
+    const tiny = rect(1, 1, 1);
     expect(wallsArea(tiny, [{ width: 1000, height: 1000 }])).toBe(0);
   });
-  it.each([0, -1, NaN, Infinity])("відхиляє розмір %s", (length) => {
-    expect(() => floorArea({ ...room, length })).toThrow(RangeError);
-    expect(() => wallsArea({ ...room, length }, [])).toThrow(RangeError);
+  it("кімната довільної форми: кутова зі скошеною стіною", () => {
+    const corners = [[0, 0], [600, 0], [600, 200], [300, 200], [0, 600]];
+    const shape = { points: corners.map(([x, y]) => ({ x, y })), height: 2.5 };
+    // 6 × 2 + 3 × 4 / 2 = 18 м²; периметр 6 + 2 + 3 + 5 + 6 = 22 м
+    expect(floorArea(shape)).toBe(18);
+    expect(wallsArea(shape, [])).toBe(55);
+  });
+  it.each([0, -1, NaN, Infinity])("відхиляє розмір %s", (bad) => {
+    expect(() => floorArea(rect(bad, 4.5, 2.7))).toThrow(RangeError);
+    expect(() => wallsArea({ ...room, height: bad }, [])).toThrow(RangeError);
   });
   it("відхиляє неправильний проріз", () => {
     expect(() => openingsArea([{ width: 0, height: 10 }])).toThrow(RangeError);

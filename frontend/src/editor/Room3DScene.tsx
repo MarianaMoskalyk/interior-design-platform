@@ -14,26 +14,27 @@ import {
 import type { Surface } from "../calc/estimate";
 import { beginAction, endAction } from "../store/history";
 import { useSync } from "../store/projectSync";
-import { useRoomStore } from "../store/roomStore";
+import { activeRoom, useRoomStore } from "../store/roomStore";
+import type { Room } from "../store/roomStore";
 import { surfaceTexture } from "../store/textures";
 import { findMaterial } from "./useEstimate";
 import { IconButton } from "../ui";
-import { WALL_THICKNESS as T, wallGeometry } from "./wallGeometry";
+import { WALL_THICKNESS as T, flatGeometry, wallGeometry } from "./wallGeometry";
 import { furnitureGeometry, openingGeometry } from "./furnitureModels";
 import { SEVERITY_COLOR, useSeverity } from "./useIssues";
 import type { Severity } from "./useIssues";
 import { modifiers } from "./shortcuts";
 import { allowItemDrop, droppedItem } from "./dnd";
 import {
-  WALLS,
-  isHorizontal,
   rotationToYaw,
   toPlan,
   toWorld,
   wallAnchor,
   yawToRotation,
 } from "./geometry";
-import type { Opening, RoomDimensions, SceneObject, Wall } from "./geometry";
+import type { Opening, SceneObject, WallPlace } from "./geometry";
+import { boundsOf, edgeOf, edgesOf } from "./polygon";
+import type { Edge } from "./polygon";
 
 type Orbit = ComponentRef<typeof OrbitControls>;
 type Gizmo = ComponentRef<typeof TransformControls>;
@@ -46,10 +47,21 @@ const enableOrbit = (orbit: Orbit | null, enabled: boolean) => {
 const noRaycast = () => null;
 
 /** Матеріал поверхні; вибрану на вкладці «Матеріали» трохи підсвічено. */
-function SurfaceMaterialView({ surface }: { surface: Surface }) {
-  const { materialId, color } = useRoomStore((s) => s.surfaces[surface]);
+function SurfaceMaterialView({
+  room,
+  surface,
+  chosen,
+}: {
+  room: Room;
+  surface: Surface;
+  chosen?: boolean;
+}) {
+  const { materialId, color } = room.surfaces[surface];
   const active = useRoomStore(
-    (s) => s.leftTab === "materials" && s.activeSurface === surface,
+    (s) =>
+      s.leftTab === "materials" &&
+      s.activeSurface === surface &&
+      activeRoom(s).id === room.id,
   );
   const pattern = findMaterial(materialId)?.pattern ?? "plain";
   return (
@@ -57,61 +69,60 @@ function SurfaceMaterialView({ surface }: { surface: Surface }) {
       map={surfaceTexture(pattern, color)}
       roughness={0.9}
       emissive={ACCENT}
-      emissiveIntensity={active ? 0.035 : 0}
+      emissiveIntensity={chosen ? 0.2 : active ? 0.035 : 0}
     />
   );
 }
 
-/** Клік по поверхні вибирає її, якщо відкрито вкладку «Матеріали». */
-const surfaceClick = (surface: Surface) => (e: ThreeEvent<MouseEvent>) => {
-  const s = useRoomStore.getState();
-  if (s.leftTab !== "materials" || e.delta > 4) return;
-  e.stopPropagation();
-  s.select(null);
-  s.setActiveSurface(surface);
-};
+/**
+ * Клік по поверхні робить кімнату активною. На вкладці «Матеріали» він
+ * вибирає поверхню, а на інших — стіну.
+ */
+const surfaceClick =
+  (roomId: string, surface: Surface, edge?: number) =>
+  (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 4 || useSync.getState().viewOnly) return;
+    e.stopPropagation();
+    const s = useRoomStore.getState();
+    s.select(null);
+    s.setActiveRoom(roomId);
+    if (s.leftTab === "materials") s.setActiveSurface(surface);
+    else if (edge !== undefined)
+      s.selectPart({ kind: "wall", roomId, index: edge });
+  };
 
 function FlatSurface({
+  room,
   surface,
-  y,
   ref,
 }: {
+  room: Room;
   surface: "floor" | "ceiling";
-  y: number;
   ref?: React.Ref<THREE.Mesh>;
 }) {
-  const { length, width } = useRoomStore((s) => s.dimensions);
-  const geometry = useMemo(() => {
-    const g = new THREE.PlaneGeometry(length, width);
-    const uv = g.getAttribute("uv");
-    for (let i = 0; i < uv.count; i++)
-      uv.setXY(i, uv.getX(i) * length, uv.getY(i) * width);
-    return g;
-  }, [length, width]);
+  const floor = surface === "floor";
+  const geometry = useMemo(
+    () => flatGeometry(room.points, floor),
+    [room.points, floor],
+  );
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh
       ref={ref}
       geometry={geometry}
-      position={[0, y, 0]}
-      rotation={[surface === "floor" ? -Math.PI / 2 : Math.PI / 2, 0, 0]}
-      receiveShadow={surface === "floor"}
+      position={[0, floor ? 0 : room.height, 0]}
+      receiveShadow={floor}
       raycast={raycastIfVisible}
-      onClick={surfaceClick(surface)}
+      onClick={surfaceClick(room.id, surface)}
     >
-      <SurfaceMaterialView surface={surface} />
+      <SurfaceMaterialView room={room} surface={surface} />
     </mesh>
   );
 }
 
 /** Камера з внутрішнього боку стіни? */
-const wallFacesCamera = (wall: Wall, p: THREE.Vector3, room: RoomDimensions) =>
-  ({
-    north: p.z > -room.width / 2,
-    south: p.z < room.width / 2,
-    west: p.x > -room.length / 2,
-    east: p.x < room.length / 2,
-  })[wall];
+const wallFacesCamera = (e: Edge, p: THREE.Vector3) =>
+  (p.x * 100 - e.a.x) * e.nx + (p.z * 100 - e.a.y) * e.ny > 0;
 
 // Raycaster не зважає на visible, тому приховані стіни вимикаємо самі.
 function raycastIfVisible(
@@ -131,38 +142,40 @@ function raycastIfVisible(
 /** Де промінь влучає в одну з видимих стін. */
 function rayToWall(
   ray: THREE.Ray,
-  room: RoomDimensions,
+  rooms: Room[],
   camera: THREE.Camera,
   showAll: boolean,
 ) {
-  let best: { wall: Wall; offset: number; t: number } | null = null;
-  for (const wall of WALLS) {
-    if (!showAll && !wallFacesCamera(wall, camera.position, room)) continue;
-    const horizontal = isHorizontal(wall);
-    const sign = wall === "north" || wall === "west" ? -1 : 1;
-    const at = (sign * (horizontal ? room.width : room.length)) / 2;
-    const d = horizontal ? ray.direction.z : ray.direction.x;
-    if (Math.abs(d) < 1e-6) continue;
-    const t = (at - (horizontal ? ray.origin.z : ray.origin.x)) / d;
-    if (t <= 0) continue;
-    const p = ray.at(t, new THREE.Vector3());
-    const len = horizontal ? room.length : room.width;
-    const s = (horizontal ? p.x : p.z) + len / 2;
-    if (s < 0 || s > len || p.y < -0.5 || p.y > room.height + 0.5) continue;
-    if (!best || t < best.t) best = { wall, offset: s * 100, t };
-  }
-  return best;
+  let best: (WallPlace & { t: number }) | null = null;
+  for (const room of rooms)
+    edgesOf(room.points).forEach((e, edge) => {
+      if (!showAll && !wallFacesCamera(e, camera.position)) return;
+      const { origin: o, direction: d } = ray;
+      const slope = d.x * e.nx + d.z * e.ny;
+      if (Math.abs(slope) < 1e-6) return;
+      const t =
+        -((o.x * 100 - e.a.x) * e.nx + (o.z * 100 - e.a.y) * e.ny) /
+        (slope * 100);
+      if (t <= 0 || (best && t >= best.t)) return;
+      const p = ray.at(t, new THREE.Vector3());
+      const offset =
+        (p.x * 100 - e.a.x) * e.tx + (p.z * 100 - e.a.y) * e.ty;
+      if (offset < 0 || offset > e.length) return;
+      if (p.y < -0.5 || p.y > room.height + 0.5) return;
+      best = { roomId: room.id, edge, offset, t };
+    });
+  return best as WallPlace | null;
 }
 
 function OpeningItem({
   o,
-  room,
+  rooms,
   severity,
   selected,
   onPick,
 }: {
   o: Opening;
-  room: RoomDimensions;
+  rooms: Room[];
   severity?: Severity;
   selected: boolean;
   onPick: (id: string) => void;
@@ -171,8 +184,8 @@ function OpeningItem({
   const orbit = useThree((s) => s.controls) as Orbit | null;
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
-  const { x, y, rotation } = wallAnchor(o.wall, o.offset, room);
-  const [wx, wz] = toWorld(x, y, room);
+  const { x, y, rotation } = wallAnchor(o, rooms);
+  const [wx, wz] = toWorld(x, y);
 
   // Слухаємо вікно: перейшовши на іншу стіну, компонент монтується заново,
   // і захоплення вказівника на меші загубилося б.
@@ -188,13 +201,11 @@ function OpeningItem({
       if (!moved) return;
       const ray = pointerRay(ev, gl.domElement, camera);
       const { showAllWalls } = useRoomStore.getState();
-      const hit = rayToWall(ray, room, camera, showAllWalls);
-      if (hit)
-        dragOpening(
-          o.id,
-          { wall: hit.wall, offset: hit.offset },
-          ev.shiftKey,
-        );
+      const hit = rayToWall(ray, rooms, camera, showAllWalls);
+      if (hit) {
+        const { roomId, edge, offset } = hit;
+        dragOpening(o.id, { roomId, edge, offset }, ev.shiftKey);
+      }
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -270,29 +281,37 @@ function pointerRay(
 }
 
 function WallItem({
-  wall,
+  room,
+  edge,
   onPick,
 }: {
-  wall: Wall;
+  room: Room;
+  edge: number;
   onPick: (id: string) => void;
 }) {
-  const room = useRoomStore((s) => s.dimensions);
+  const rooms = useRoomStore((s) => s.rooms);
   const openings = useRoomStore((s) => s.openings);
   const selectedId = useRoomStore((s) => s.selectedId);
   const showAll = useRoomStore((s) => s.showAllWalls);
+  const chosen = useRoomStore(
+    (s) =>
+      s.part?.kind === "wall" &&
+      s.part.roomId === room.id &&
+      s.part.index === edge,
+  );
   const severity = useSeverity();
   const group = useRef<THREE.Group>(null);
   const geometry = useMemo(
-    () => wallGeometry(wall, openings, room),
-    [wall, openings, room],
+    () => wallGeometry(room, edge, openings, rooms),
+    [room, edge, openings, rooms],
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   // Стіни між камерою та кімнатою ховаємо, щоб було видно інтер'єр.
+  const e = useMemo(() => edgeOf(room.points, edge), [room.points, edge]);
   useFrame(({ camera }) => {
     if (group.current)
-      group.current.visible =
-        showAll || wallFacesCamera(wall, camera.position, room);
+      group.current.visible = showAll || wallFacesCamera(e, camera.position);
   });
 
   return (
@@ -301,17 +320,17 @@ function WallItem({
         geometry={geometry}
         receiveShadow
         raycast={raycastIfVisible}
-        onClick={surfaceClick("wall")}
+        onClick={surfaceClick(room.id, "wall", edge)}
       >
-        <SurfaceMaterialView surface="wall" />
+        <SurfaceMaterialView room={room} surface="wall" chosen={chosen} />
       </mesh>
       {openings
-        .filter((o) => o.wall === wall)
+        .filter((o) => o.roomId === room.id && o.edge === edge)
         .map((o) => (
           <OpeningItem
             key={o.id}
             o={o}
-            room={room}
+            rooms={rooms}
             severity={severity.get(o.id)}
             selected={o.id === selectedId}
             onPick={onPick}
@@ -321,19 +340,25 @@ function WallItem({
   );
 }
 
-function Room({ onPick }: { onPick: (id: string) => void }) {
-  const H = useRoomStore((s) => s.dimensions.height);
+function RoomItem({
+  room,
+  onPick,
+}: {
+  room: Room;
+  onPick: (id: string) => void;
+}) {
+  const H = room.height;
   const ceiling = useRef<THREE.Mesh>(null);
   useFrame(({ camera }) => {
     if (ceiling.current) ceiling.current.visible = camera.position.y < H;
   });
   return (
     <group>
-      <FlatSurface surface="floor" y={0} />
-      {WALLS.map((wall) => (
-        <WallItem key={wall} wall={wall} onPick={onPick} />
+      <FlatSurface room={room} surface="floor" />
+      {room.points.map((_, edge) => (
+        <WallItem key={edge} room={room} edge={edge} onPick={onPick} />
       ))}
-      <FlatSurface surface="ceiling" y={H} ref={ceiling} />
+      <FlatSurface room={room} surface="ceiling" ref={ceiling} />
     </group>
   );
 }
@@ -372,7 +397,6 @@ function Outline({
 
 interface ObjectProps {
   o: SceneObject;
-  room: RoomDimensions;
   severity?: Severity;
   selected: boolean;
   onPick: (id: string) => void;
@@ -381,7 +405,6 @@ interface ObjectProps {
 
 const SceneItem = memo(function SceneItem({
   o,
-  room,
   severity,
   selected,
   onPick,
@@ -393,12 +416,12 @@ const SceneItem = memo(function SceneItem({
   const rotateObject = useRoomStore((s) => s.rotateObject);
   const orbit = useThree((s) => s.controls) as Orbit | null;
   const grab = useRef<{ dx: number; dy: number } | null>(null);
-  const [wx, wz] = toWorld(o.x, o.y, room);
+  const [wx, wz] = toWorld(o.x, o.y);
 
   // Вибраний об'єкт можна тягнути по підлозі безпосередньо.
   const floorPoint = (e: ThreeEvent<PointerEvent>) => {
     const p = e.ray.intersectPlane(FLOOR, new THREE.Vector3());
-    return p && toPlan(p.x, p.z, room);
+    return p && toPlan(p.x, p.z);
   };
   const stopDrag = () => {
     if (!grab.current) return;
@@ -414,7 +437,7 @@ const SceneItem = memo(function SceneItem({
     const free = modifiers.shift;
     if (tool === "rotate") rotateObject(o.id, yawToRotation(yaw), free);
     else {
-      const p = toPlan(group.position.x, group.position.z, room);
+      const p = toPlan(group.position.x, group.position.z);
       dragObject(
         o.id,
         {
@@ -427,7 +450,7 @@ const SceneItem = memo(function SceneItem({
     // Сховище могло повернути об'єкт у межі кімнати — показуємо саме це.
     const now = useRoomStore.getState().objects.find((x) => x.id === o.id);
     if (!now) return;
-    const [nx, nz] = toWorld(now.x, now.y, room);
+    const [nx, nz] = toWorld(now.x, now.y);
     group.position.set(nx, 0, nz);
     group.rotation.set(0, rotationToYaw(now.rotation), 0);
   };
@@ -497,27 +520,83 @@ const SceneItem = memo(function SceneItem({
   );
 });
 
-function CameraRig({ controls }: { controls: React.RefObject<Orbit | null> }) {
+/** Центр і розмір усього плану, м. */
+function planSize(rooms: Room[]) {
+  const b = boundsOf(rooms.flatMap((r) => r.points));
+  const height = Math.max(...rooms.map((r) => r.height));
+  return {
+    x: b.cx / 100,
+    z: b.cy / 100,
+    height,
+    size: Math.max(b.width / 100, b.height / 100, height),
+    many: rooms.length > 1,
+  };
+}
+type PlanSize = ReturnType<typeof planSize>;
+
+function CameraRig({
+  controls,
+  plan,
+}: {
+  controls: React.RefObject<Orbit | null>;
+  plan: PlanSize;
+}) {
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
-  const { length, width, height } = useRoomStore((s) => s.dimensions);
   useEffect(() => {
-    homeView(camera, controls.current, { length, width, height });
+    homeView(camera, controls.current, plan);
     invalidate();
-  }, [camera, controls, invalidate, length, width, height]);
+  }, [camera, controls, invalidate, plan]);
   return null;
 }
 
-function homeView(camera: THREE.Camera, orbit: Orbit | null, room: RoomDimensions) {
-  const size = Math.max(room.length, room.width, room.height);
-  camera.position.set(size * 0.55, size * 1.05, size * 1.55);
+function homeView(
+  camera: THREE.Camera,
+  orbit: Orbit | null,
+  { x, z, height, size, many }: PlanSize,
+) {
+  // Кілька кімнат показуємо крутіше, щоб стіни не закривали одна одну.
+  camera.position.set(
+    x + size * (many ? 0.35 : 0.55),
+    size * (many ? 1.5 : 1.05),
+    z + size * (many ? 1.05 : 1.55),
+  );
   if (!orbit) return;
-  orbit.target.set(0, room.height * 0.3, 0);
+  orbit.target.set(x, height * 0.3, z);
   orbit.update();
 }
 
+function Sun({ plan }: { plan: PlanSize }) {
+  const { x, z, size } = plan;
+  const light = useRef<THREE.DirectionalLight>(null);
+  useEffect(() => {
+    const l = light.current;
+    if (!l) return;
+    l.target.position.set(x, 0, z);
+    l.target.updateMatrixWorld();
+  }, [x, z]);
+  // key: межі тіні Three.js перечитує лише для нового світла.
+  return (
+    <directionalLight
+      key={size}
+      ref={light}
+      position={[x + size * 0.5, size * 1.4, z + size * 0.7]}
+      intensity={1.5}
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.02}
+      shadow-camera-left={-size}
+      shadow-camera-right={size}
+      shadow-camera-top={size}
+      shadow-camera-bottom={-size}
+      shadow-camera-far={size * 5}
+    />
+  );
+}
+
 export default function Room3DScene() {
-  const room = useRoomStore((s) => s.dimensions);
+  const rooms = useRoomStore((s) => s.rooms);
   const objects = useRoomStore((s) => s.objects);
   const selectedId = useRoomStore((s) => s.selectedId);
   const select = useRoomStore((s) => s.select);
@@ -525,7 +604,9 @@ export default function Room3DScene() {
   const viewOnly = useSync((s) => s.viewOnly);
   const orbit = useRef<Orbit>(null);
   const gizmo = useRef<Gizmo>(null);
-  const size = Math.max(room.length, room.width, room.height);
+  // Камеру повертаємо, лише коли змінилися самі розміри плану.
+  const key = JSON.stringify(planSize(rooms));
+  const plan = useMemo(() => JSON.parse(key) as PlanSize, [key]);
 
   // Клік по ручці gizmo не повинен вибирати те, що за нею.
   const onGizmo = () =>
@@ -546,14 +627,20 @@ export default function Room3DScene() {
     const ray = pointerRay(e, e.currentTarget, camera);
     if (item.category === "door" || item.category === "window") {
       const { showAllWalls } = useRoomStore.getState();
-      const hit = rayToWall(ray, room, camera, showAllWalls);
+      const hit = rayToWall(ray, rooms, camera, showAllWalls);
       if (hit) {
-        addItem(item, wallAnchor(hit.wall, hit.offset, room));
+        // Трохи в кімнату, щоб не сплутати зі стіною сусідньої.
+        const a = wallAnchor(hit, rooms);
+        const e = edgeOf(
+          rooms.find((r) => r.id === hit.roomId)!.points,
+          hit.edge,
+        );
+        addItem(item, { x: a.x + e.nx, y: a.y + e.ny });
         return;
       }
     }
     const p = ray.intersectPlane(FLOOR, new THREE.Vector3());
-    if (p) addItem(item, toPlan(p.x, p.z, room));
+    if (p) addItem(item, toPlan(p.x, p.z));
   };
 
   const orbitBy = (azimuth: number, polar: number) => {
@@ -579,25 +666,14 @@ export default function Room3DScene() {
       >
         <color attach="background" args={["#ecedf5"]} />
         <hemisphereLight args={["#ffffff", "#cfc8bd", 1.7]} />
-        <directionalLight
-          position={[size * 0.5, size * 1.4, size * 0.7]}
-          intensity={1.5}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.02}
-          shadow-camera-left={-size}
-          shadow-camera-right={size}
-          shadow-camera-top={size}
-          shadow-camera-bottom={-size}
-          shadow-camera-far={size * 5}
-        />
-        <Room onPick={pick} />
+        <Sun plan={plan} />
+        {rooms.map((r) => (
+          <RoomItem key={r.id} room={r} onPick={pick} />
+        ))}
         {objects.map((o) => (
           <SceneItem
             key={o.id}
             o={o}
-            room={room}
             severity={severity.get(o.id)}
             selected={o.id === selectedId}
             onPick={pick}
@@ -610,9 +686,9 @@ export default function Room3DScene() {
           enableDamping={false}
           maxPolarAngle={Math.PI / 2.02}
           minDistance={0.8}
-          maxDistance={size * 4}
+          maxDistance={plan.size * 4}
         />
-        <CameraRig controls={orbit} />
+        <CameraRig controls={orbit} plan={plan} />
       </Canvas>
 
       <div
@@ -628,10 +704,10 @@ export default function Room3DScene() {
         </IconButton>
         <IconButton
           className="col-start-2 row-start-2 size-8!"
-          label="Показати всю кімнату"
+          label="Показати все"
           onClick={() => {
             const c = orbit.current;
-            if (c) homeView(c.object, c, room);
+            if (c) homeView(c.object, c, plan);
           }}
         >
           <House size={17} />

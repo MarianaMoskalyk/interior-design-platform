@@ -1,10 +1,11 @@
 import { Check } from "lucide-react";
-import { useRoomStore } from "../store/roomStore";
+import { activeRoom, useRoomStore } from "../store/roomStore";
 import { swatchUrl } from "../store/textures";
 import { Segmented } from "../ui";
 import { catalog } from "../store/catalog";
 import { SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
 import { num, uah } from "./format";
+import { RoomSelect } from "./RoomPanel";
 
 const SURFACES = (["floor", "wall", "ceiling"] as const).map((value) => ({
   value,
@@ -14,12 +15,13 @@ const SURFACES = (["floor", "wall", "ceiling"] as const).map((value) => ({
 export default function MaterialsTab() {
   const surface = useRoomStore((s) => s.activeSurface);
   const setSurface = useRoomStore((s) => s.setActiveSurface);
-  const current = useRoomStore((s) => s.surfaces[surface]);
+  const current = useRoomStore((s) => activeRoom(s).surfaces[surface]);
   const assign = useRoomStore((s) => s.assignMaterial);
   const setColor = useRoomStore((s) => s.setMaterialColor);
 
   return (
     <>
+      <RoomSelect />
       <Segmented
         label="Поверхня"
         value={surface}

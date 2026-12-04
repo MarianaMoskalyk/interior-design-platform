@@ -1,51 +1,100 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { isHorizontal } from "./geometry";
-import type { Opening, RoomDimensions, Wall } from "./geometry";
+import { holesIn } from "./geometry";
+import type { Opening, RoomShape } from "./geometry";
+import { edgeOf, outline } from "./polygon";
+import type { Point } from "./polygon";
 
 export const WALL_THICKNESS = 0.12; // м
-const T = WALL_THICKNESS;
+// Зовнішня грань трохи глибша за внутрішню грань сусідньої кімнати,
+// щоб на спільній стіні вони не мерехтіли.
+const DEPTH_CM = WALL_THICKNESS * 100 - 0.5;
 
-/** Стіна з прямокутних шматків навколо прорізів (прорізи не перетинаються). */
-export function wallGeometry(wall: Wall, openings: Opening[], room: RoomDimensions) {
-  const { length: L, width: W, height: H } = room;
-  const horizontal = isHorizontal(wall);
-  const len = horizontal ? L : W;
-  const boxes: [number, number, number, number][] = []; // від, до, низ, верх
-  const extra = horizontal ? T : 0; // кути закривають північна й південна
-  let from = -extra;
-  const sorted = openings
-    .filter((o) => o.wall === wall)
-    .sort((p, q) => p.offset - q.offset);
-  for (const o of sorted) {
-    const a = (o.offset - o.width / 2) / 100;
-    const b = (o.offset + o.width / 2) / 100;
-    const low = o.sill / 100;
-    const high = (o.sill + o.height) / 100;
-    boxes.push([from, a, 0, H], [a, b, 0, low], [a, b, high, H]);
+/** Стіна з шматків навколо прорізів (прорізи не перетинаються), метри. */
+export function wallGeometry(
+  room: RoomShape,
+  edge: number,
+  openings: Opening[],
+  rooms: RoomShape[],
+) {
+  const e = edgeOf(room.points, edge);
+  const H = room.height;
+  const outer = outline(room.points, DEPTH_CM);
+  const along = (p: Point) => (p.x - e.a.x) * e.tx + (p.y - e.a.y) * e.ty;
+  // На кутах зовнішній бік стіни довший або коротший за внутрішній.
+  const outStart = along(outer[edge]);
+  const outEnd = along(outer[(edge + 1) % outer.length]);
+
+  const pieces: [number, number, number, number][] = []; // від, до (см), низ, верх (м)
+  let from = 0;
+  for (const { opening: o, from: a, to: b } of holesIn(
+    room,
+    edge,
+    openings,
+    rooms,
+  )) {
+    const low = Math.min(H, o.sill / 100);
+    const high = Math.min(H, (o.sill + o.height) / 100);
+    pieces.push([from, a, 0, H], [a, b, 0, low], [a, b, high, H]);
     from = b;
   }
-  boxes.push([from, len + extra, 0, H]);
+  pieces.push([from, e.length, 0, H]);
 
-  const out = wall === "north" || wall === "west" ? -1 : 1;
-  const across = (out * ((horizontal ? W : L) + T)) / 2;
-  const parts = boxes
-    .filter(([a, b, lo, hi]) => b - a > 0.001 && hi - lo > 0.001)
-    .map(([a, b, lo, hi]) => {
-      const along = (a + b) / 2 - len / 2;
-      const y = (lo + hi) / 2;
-      return horizontal
-        ? new THREE.BoxGeometry(b - a, hi - lo, T).translate(along, y, across)
-        : new THREE.BoxGeometry(T, hi - lo, b - a).translate(across, y, along);
-    });
-  // Проріз на всю стіну: лишаємо невидимо тонкий шматок замість порожнечі.
-  if (!parts.length) parts.push(new THREE.BoxGeometry(0.001, 0.001, 0.001));
-  const merged = mergeGeometries(parts);
-  parts.forEach((g) => g.dispose());
-  // UV у метрах, щоб малюнок був однаковий на всіх шматках стіни.
-  const pos = merged.getAttribute("position");
-  const uv = merged.getAttribute("uv");
-  for (let i = 0; i < pos.count; i++)
-    uv.setXY(i, horizontal ? pos.getX(i) : pos.getZ(i), pos.getY(i));
-  return merged;
+  const position: number[] = [];
+  const uv: number[] = [];
+  const at = (s: number, depth: number, y: number) => {
+    const x = e.a.x + e.tx * s - e.nx * depth;
+    const z = e.a.y + e.ty * s - e.ny * depth;
+    return { v: [x / 100, y, z / 100], uv: [s / 100, y] };
+  };
+  type Corner = ReturnType<typeof at>;
+  const quad = (a: Corner, b: Corner, c: Corner, d: Corner) => {
+    for (const p of [a, b, c, a, c, d]) {
+      position.push(...p.v);
+      uv.push(...p.uv);
+    }
+  };
+  for (const [a, b, lo, hi] of pieces) {
+    if (b - a < 0.1 || hi - lo < 0.001) continue;
+    const A = a <= 0.05 ? Math.min(outStart, b) : a;
+    const B = b >= e.length - 0.05 ? Math.max(outEnd, A) : b;
+    const D = DEPTH_CM;
+    const [i0, i1, i2, i3] = [at(a, 0, lo), at(b, 0, lo), at(b, 0, hi), at(a, 0, hi)];
+    const [o0, o1, o2, o3] = [at(A, D, lo), at(B, D, lo), at(B, D, hi), at(A, D, hi)];
+    quad(i0, i1, i2, i3); // у кімнату
+    quad(o1, o0, o3, o2); // назовні
+    quad(i3, i2, o2, o3); // верх
+    quad(i0, o0, o1, i1); // низ
+    quad(i0, i3, o3, o0); // торці
+    quad(i1, o1, o2, i2);
+  }
+  // Проріз на всю стіну: лишаємо невидимий трикутник замість порожнечі.
+  if (!position.length) {
+    position.push(...Array(9).fill(0));
+    uv.push(...Array(6).fill(0));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Підлога або стеля за контуром кімнати, метри. */
+export function flatGeometry(points: Point[], faceUp: boolean) {
+  const shape = new THREE.Shape(
+    points.map((p) => new THREE.Vector2(p.x / 100, p.y / 100)),
+  );
+  const g = new THREE.ShapeGeometry(shape);
+  // Контур лежить у площині XY; кладемо його на XZ.
+  g.rotateX(Math.PI / 2);
+  if (faceUp) {
+    const index = g.getIndex()!;
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      index.setX(i, index.getX(i + 2));
+      index.setX(i + 2, a);
+    }
+    g.computeVertexNormals();
+  }
+  return g;
 }

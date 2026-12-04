@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { ProjectInput } from '../projects/project-input.js';
+import { upgradeScene } from '../projects/scene-upgrade.js';
 import { SYSTEM, describeRoom } from './advice-context.js';
 import { GeminiClient } from './gemini.client.js';
 
@@ -54,13 +54,15 @@ export class AdviceService {
     const project = await this.project(user_id, project_id);
     this.limit(user_id);
     const room = describeRoom({
-      room_length: Number(project.room_length),
-      room_width: Number(project.room_width),
-      room_height: Number(project.room_height),
-      scene_data: project.scene_data as unknown as ProjectInput['scene_data'],
+      scene_data: upgradeScene(project.scene_data, {
+        length: Number(project.room_length),
+        width: Number(project.room_width),
+        height: Number(project.room_height),
+      }),
       materials: project.materials.map((m) => {
         const price = m.custom_price ?? m.material.price_per_unit;
         return {
+          room_id: m.room_id,
           surface_type: m.surface_type,
           name: m.material.name,
           unit: m.material.unit,

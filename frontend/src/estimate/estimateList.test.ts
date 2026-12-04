@@ -31,7 +31,7 @@ describe("buildEstimate", () => {
 
   it("враховує власну ціну", () => {
     const s = scene("studio");
-    s.surfaces.wall.customPrice = 100;
+    s.rooms[0].surfaces.wall.customPrice = 100;
     const wall = buildEstimate(s).materials[0];
     expect(wall).toMatchObject({ price: 100, ownPrice: true, cost: 700 });
   });
@@ -45,10 +45,25 @@ describe("buildEstimate", () => {
 
   it("матеріал без ціни робить суму неповною", () => {
     const s = scene("studio");
-    s.surfaces.floor.materialId = "microcement";
+    s.rooms[0].surfaces.floor.materialId = "microcement";
     const e = buildEstimate(s);
     expect(e.hasUnknownCost).toBe(true);
     expect(e.total).toBe(3310);
+  });
+});
+
+describe("кілька кімнат", () => {
+  it("матеріали кожної кімнати окремо, сума спільна", () => {
+    const s = scene("studio");
+    const points = s.rooms[0].points.map((p) => ({ x: p.x + 712, y: p.y }));
+    s.rooms.push({ ...s.rooms[0], id: "b", name: "Друга", points });
+    const e = buildEstimate(s);
+    expect(e.materials).toHaveLength(6);
+    expect(e.rooms.map((r) => [r.name, r.area])).toEqual([["Студія", 35], ["Друга", 35]]);
+    expect(e.total).toBe(18358 + e.rooms[1].total);
+    const csv = toCsv("x", e);
+    expect(csv).toContain("Кімната;Поверхня;Матеріал");
+    expect(csv).toContain("Друга;Підлога;");
   });
 });
 

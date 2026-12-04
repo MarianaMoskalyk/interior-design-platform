@@ -1,15 +1,16 @@
 // Розрахунок площ, кількості матеріалів і вартості.
 // Модуль не залежить від React, Three.js та сховища.
+import { perimeter, signedArea } from "../editor/polygon";
+import type { Point } from "../editor/polygon";
 
 export const RESERVE = 0.1; // технологічний запас 10 %
 
 export type Surface = "floor" | "wall" | "ceiling";
 export const SURFACES: Surface[] = ["wall", "ceiling", "floor"];
 
-/** Розміри кімнати в метрах. */
+/** Кути кімнати в сантиметрах, висота — у метрах. */
 export interface RoomSize {
-  length: number;
-  width: number;
+  points: Point[];
   height: number;
 }
 
@@ -54,10 +55,11 @@ function assertPositive(name: string, n: number) {
     throw new RangeError(`${name}: потрібне додатне число`);
 }
 
+/** Площа багатокутника за координатами кутів, м². */
 export function floorArea(room: RoomSize) {
-  assertPositive("Довжина", room.length);
-  assertPositive("Ширина", room.width);
-  return clean(room.length * room.width);
+  const area = signedArea(room.points) / 10_000;
+  assertPositive("Площа", area);
+  return clean(area);
 }
 
 export function openingsArea(openings: OpeningSize[]) {
@@ -71,10 +73,10 @@ export function openingsArea(openings: OpeningSize[]) {
 }
 
 export function wallsArea(room: RoomSize, openings: OpeningSize[]) {
-  assertPositive("Довжина", room.length);
-  assertPositive("Ширина", room.width);
+  const around = perimeter(room.points) / 100;
+  assertPositive("Периметр", around);
   assertPositive("Висота", room.height);
-  const gross = 2 * (room.length + room.width) * room.height;
+  const gross = around * room.height;
   return Math.max(0, clean(gross - openingsArea(openings)));
 }
 
