@@ -1,4 +1,5 @@
 import {
+  Contrast,
   Eye,
   Magnet,
   Moon,
@@ -19,6 +20,8 @@ export default function Toolbar({ view }: { view: ViewMode }) {
   const toggleWalls = useRoomStore((s) => s.toggleWalls);
   const evening = useRoomStore((s) => s.evening);
   const toggleEvening = useRoomStore((s) => s.toggleEvening);
+  const shadows = useRoomStore((s) => s.shadows);
+  const toggleShadows = useRoomStore((s) => s.toggleShadows);
   const hasSelection = useRoomStore(
     (s) => s.selectedId !== null || s.part?.kind === "corner",
   );
@@ -55,6 +58,9 @@ export default function Toolbar({ view }: { view: ViewMode }) {
           </IconButton>
           <IconButton label="Вечір: світять лише лампи" active={evening} onClick={toggleEvening}>
             <Moon size={18} />
+          </IconButton>
+          <IconButton label={shadows ? "Вимкнути тіні" : "Увімкнути тіні"} active={shadows} onClick={toggleShadows}>
+            <Contrast size={18} />
           </IconButton>
         </>
       )}

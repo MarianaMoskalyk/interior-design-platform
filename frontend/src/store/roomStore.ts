@@ -77,6 +77,8 @@ export interface RoomStore extends SceneSlice {
   showAllWalls: boolean;
   /** Вечір: денне світло з вікон вимкнене, світять лише лампи. */
   evening: boolean;
+  /** Чи показувати тіні в 3D. */
+  shadows: boolean;
   snap: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -122,6 +124,7 @@ export interface RoomStore extends SceneSlice {
   setTool: (tool: Tool) => void;
   toggleWalls: () => void;
   toggleEvening: () => void;
+  toggleShadows: () => void;
   setNotice: (notice: string | null) => void;
 }
 
@@ -329,6 +332,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   tool: "move",
   showAllWalls: false,
   evening: false,
+  shadows: true,
   snap: true,
   canUndo: false,
   canRedo: false,
@@ -613,5 +617,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   setTool: (tool) => set({ tool }),
   toggleWalls: () => set((s) => ({ showAllWalls: !s.showAllWalls })),
   toggleEvening: () => set((s) => ({ evening: !s.evening })),
+  toggleShadows: () => set((s) => ({ shadows: !s.shadows })),
   setNotice: (notice) => set({ notice }),
 }));

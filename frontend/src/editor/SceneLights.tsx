@@ -115,6 +115,7 @@ export function SceneLights() {
   const openings = useRoomStore((s) => s.openings);
   const objects = useRoomStore((s) => s.objects);
   const evening = useRoomStore((s) => s.evening);
+  const shadows = useRoomStore((s) => s.shadows);
   const windows = evening ? [] : openings.filter((o) => o.kind === "window");
   const lamps = objects.filter((o) =>
     lampOf(o.itemId, o.width, o.depth, o.height),
@@ -130,11 +131,11 @@ export function SceneLights() {
           key={o.id}
           o={o}
           rooms={rooms}
-          shadow={i < WINDOW_SHADOWS}
+          shadow={shadows && i < WINDOW_SHADOWS}
         />
       ))}
       {lamps.map((o, i) => (
-        <LampLight key={o.id} o={o} shadow={i < LAMP_SHADOWS} />
+        <LampLight key={o.id} o={o} shadow={shadows && i < LAMP_SHADOWS} />
       ))}
     </>
   );
