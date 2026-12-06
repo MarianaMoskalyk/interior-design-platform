@@ -665,3 +665,78 @@ describe('адміністратор', () => {
     }
   });
 });
+
+describe('керування користувачами', () => {
+  const OTHER = { name: 'Іван', email: 'ivan@example.com', password: 'other-pass-1' };
+  let other: ReturnType<typeof request.agent>;
+  let otherId: string;
+  beforeEach(async () => {
+    await prisma.user.update({
+      where: { email: ME.email },
+      data: { role: 'admin' },
+    });
+    other = request.agent(app.getHttpServer());
+    otherId = (await other.post('/api/auth/register').send(OTHER).expect(201))
+      .body.user.id;
+    await other.post('/api/projects').send(validProject()).expect(201);
+  });
+
+  it('показує список із пошуком і кількістю проєктів, без хешу', async () => {
+    const all = (await http().get('/api/admin/users').expect(200)).body;
+    expect(all.map((u: any) => u.email)).toEqual([OTHER.email, ME.email]);
+    expect(all[0]).toMatchObject({ name: 'Іван', role: 'user', blocked: false, projects: 1 });
+    expect(all[0]).not.toHaveProperty('password_hash');
+    const found = (await http().get('/api/admin/users?q=IVAN').expect(200)).body;
+    expect(found.map((u: any) => u.id)).toEqual([otherId]);
+    expect((await http().get('/api/admin/users?q=нікого').expect(200)).body).toEqual([]);
+  });
+
+  it('дає й забирає права адміністратора', async () => {
+    const res = await http()
+      .patch(`/api/admin/users/${otherId}`)
+      .send({ role: 'admin' })
+      .expect(200);
+    expect(res.body.role).toBe('admin');
+    await other.get('/api/admin/users').expect(200);
+    await http().patch(`/api/admin/users/${otherId}`).send({ role: 'user' }).expect(200);
+    await other.get('/api/admin/users').expect(403);
+  });
+
+  it('блокування завершує сеанси й не дає увійти, розблокування повертає доступ', async () => {
+    await http().patch(`/api/admin/users/${otherId}`).send({ blocked: true }).expect(200);
+    await other.get('/api/projects').expect(401);
+    const login = { email: OTHER.email, password: OTHER.password };
+    const res = await anonymous().post('/api/auth/login').send(login).expect(403);
+    expect(res.body.message).toMatch(/заблоковано/);
+    // З хибним паролем відповідь та сама, що й для всіх.
+    await anonymous()
+      .post('/api/auth/login')
+      .send({ ...login, password: 'wrong-pass-1' })
+      .expect(401);
+    await http().patch(`/api/admin/users/${otherId}`).send({ blocked: false }).expect(200);
+    await anonymous().post('/api/auth/login').send(login).expect(200);
+  });
+
+  it('видаляє акаунт разом із проєктами', async () => {
+    await http().delete(`/api/admin/users/${otherId}`).expect(204);
+    expect(await prisma.project.count({ where: { user_id: otherId } })).toBe(0);
+    await http().delete(`/api/admin/users/${otherId}`).expect(404);
+    await http().patch(`/api/admin/users/${otherId}`).send({ blocked: true }).expect(404);
+  });
+
+  it('не дає змінити чи видалити свій акаунт і перевіряє дані', async () => {
+    const myId = (await http().get('/api/auth/me')).body.user.id;
+    await http().patch(`/api/admin/users/${myId}`).send({ role: 'user' }).expect(400);
+    await http().patch(`/api/admin/users/${myId}`).send({ blocked: true }).expect(400);
+    await http().delete(`/api/admin/users/${myId}`).expect(400);
+    for (const bad of [{}, { role: 'owner' }, { blocked: 'так' }, { name: 'X' }, []])
+      await http().patch(`/api/admin/users/${otherId}`).send(bad).expect(400);
+  });
+
+  it('закрите для звичайних користувачів і гостей', async () => {
+    await other.get('/api/admin/users').expect(403);
+    await other.patch(`/api/admin/users/${otherId}`).send({ role: 'admin' }).expect(403);
+    await other.delete(`/api/admin/users/${otherId}`).expect(403);
+    await anonymous().get('/api/admin/users').expect(401);
+  });
+});

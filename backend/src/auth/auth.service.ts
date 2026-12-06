@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   Inject,
   Injectable,
@@ -20,6 +21,7 @@ export const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FAILS = 10;
 const FAIL_WINDOW_MS = 15 * 60 * 1000;
 const WRONG = 'Неправильна пошта або пароль';
+export const BLOCKED = 'Акаунт заблоковано. Зверніться до адміністратора';
 
 const select = { id: true, name: true, email: true, role: true } as const;
 
@@ -74,6 +76,8 @@ export class AuthService {
     );
     if (!user || !ok) throw new UnauthorizedException(WRONG);
     this.fails.delete(email);
+    // Лише після правильного пароля: інакше видно, що така пошта є.
+    if (user.blocked) throw new ForbiddenException(BLOCKED);
     return { id: user.id, name: user.name, email: user.email, role: user.role };
   }
 
@@ -136,10 +140,12 @@ export class AuthService {
     if (typeof data.sub !== 'string') return null;
     const row = await this.prisma.user.findUnique({
       where: { id: data.sub },
-      select: { ...select, password_hash: true },
+      select: { ...select, password_hash: true, blocked: true },
     });
-    if (!row || data.stamp !== stamp(row.password_hash)) return null;
-    const { password_hash: _hash, ...user } = row;
+    // Блокування завершує й уже відкриті сеанси.
+    if (!row || row.blocked || data.stamp !== stamp(row.password_hash))
+      return null;
+    const { password_hash: _hash, blocked: _blocked, ...user } = row;
     return user;
   }
 

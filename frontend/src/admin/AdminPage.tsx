@@ -9,6 +9,7 @@ import {
   Search,
   Sofa,
   Trash2,
+  Users,
 } from "lucide-react";
 import { ApiError, api } from "../api/client";
 import type { CatalogItem, Material } from "../editor/catalogData";
@@ -25,18 +26,26 @@ import {
   UNIT_LABELS,
   isOpening,
 } from "./forms";
+import UsersTab, { USER_FILTERS } from "./UsersTab";
 
-type Kind = "items" | "materials";
+type Kind = "items" | "materials" | "users";
+type CatalogKind = Exclude<Kind, "users">;
 type Dialog =
   | { type: "item"; value: CatalogItem | null }
   | { type: "material"; value: Material | null }
-  | { type: "delete"; kind: Kind; id: string; name: string };
+  | { type: "delete"; kind: CatalogKind; id: string; name: string };
 
 const TABS: { value: Kind; label: string; icon: typeof Sofa }[] = [
   { value: "items", label: "Об'єкти", icon: Sofa },
   { value: "materials", label: "Матеріали", icon: Layers },
+  { value: "users", label: "Користувачі", icon: Users },
 ];
-const PATHS: Record<Kind, string> = {
+const TITLES: Record<Kind, string> = {
+  items: "Каталог об'єктів",
+  materials: "Каталог матеріалів",
+  users: "Користувачі",
+};
+const PATHS: Record<CatalogKind, string> = {
   items: "/admin/catalog-items",
   materials: "/admin/materials",
 };
@@ -80,7 +89,12 @@ export default function AdminPage() {
     setQuery("");
   };
 
-  const filters = kind === "items" ? CATEGORY_LABELS : SURFACE_LABELS;
+  const filters =
+    kind === "items"
+      ? CATEGORY_LABELS
+      : kind === "materials"
+        ? SURFACE_LABELS
+        : USER_FILTERS;
   const q = query.trim().toLocaleLowerCase("uk");
   const matches = (name: string, group: string) =>
     name.toLocaleLowerCase("uk").includes(q) &&
@@ -93,7 +107,7 @@ export default function AdminPage() {
           <Logo size={28} />
         </Link>
         <p className="mb-6 px-2 text-[12px] text-ink-2">Адмін-панель</p>
-        <nav aria-label="Каталоги" className="space-y-1">
+        <nav aria-label="Розділи" className="space-y-1">
           {TABS.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
@@ -124,7 +138,7 @@ export default function AdminPage() {
         <div className="lg:hidden mb-4">
           <BackLink />
           <Segmented
-            label="Каталог"
+            label="Розділ"
             value={kind}
             onChange={changeKind}
             options={TABS}
@@ -133,9 +147,9 @@ export default function AdminPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[24px] lg:text-[28px] font-bold">
-            {kind === "items" ? "Каталог об'єктів" : "Каталог матеріалів"}
+            {TITLES[kind]}
           </h1>
-          <div className="ml-auto">
+          <div className={`ml-auto ${kind === "users" ? "hidden" : ""}`}>
             <Button
               variant="primary"
               disabled={!data}
@@ -158,8 +172,8 @@ export default function AdminPage() {
             <Search size={17} className="text-ink-3" />
             <input
               type="search"
-              aria-label="Пошук за назвою"
-              placeholder="Пошук за назвою…"
+              aria-label={kind === "users" ? "Пошук за іменем або поштою" : "Пошук за назвою"}
+              placeholder={kind === "users" ? "Ім'я або пошта…" : "Пошук за назвою…"}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="flex-1 min-w-0 bg-transparent text-[13px] outline-none"
@@ -180,7 +194,8 @@ export default function AdminPage() {
           </select>
         </div>
 
-        {failed && (
+        {kind === "users" && <UsersTab query={query} filter={filter} />}
+        {failed && kind !== "users" && (
           <div
             role="alert"
             className="mb-4 px-4 py-2.5 flex flex-wrap items-center gap-3 rounded-control border border-danger/40 bg-danger-soft text-[13px] text-danger"
@@ -189,7 +204,7 @@ export default function AdminPage() {
             <Button onClick={() => void load()}>Спробувати ще раз</Button>
           </div>
         )}
-        {!data && !failed && (
+        {!data && !failed && kind !== "users" && (
           <p role="status" className="py-10 text-center text-[14px] text-ink-2">
             Завантаження…
           </p>
@@ -200,7 +215,7 @@ export default function AdminPage() {
             matches={matches}
             onEdit={(value) => setDialog({ type: "item", value })}
             onDelete={({ id, name }) =>
-              setDialog({ type: "delete", kind, id, name })
+              setDialog({ type: "delete", kind: "items", id, name })
             }
           />
         )}
@@ -222,7 +237,7 @@ export default function AdminPage() {
                 ],
                 onEdit: () => setDialog({ type: "material", value: m }),
                 onDelete: () =>
-                  setDialog({ type: "delete", kind, id: m.id, name: m.name }),
+                  setDialog({ type: "delete", kind: "materials", id: m.id, name: m.name }),
               }))}
           />
         )}

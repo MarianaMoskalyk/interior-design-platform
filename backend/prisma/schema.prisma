@@ -55,6 +55,7 @@ model User {
   email         String    @unique
   password_hash String
   role          Role      @default(user)
+  blocked       Boolean   @default(false)
   created_at    DateTime  @default(now())
   projects      Project[]
 
