@@ -91,6 +91,35 @@ describe('parseProjectInput', () => {
     expect(parseProjectInput(p)).toEqual(p);
   });
 
+  it('зберігає шари, ділянки й новий ремонт з ґрунтовкою та шпаклівкою', () => {
+    const p: any = validProject();
+    const work = {
+      renovation: 'new',
+      surfaces: { wall: { coats: 2, walls: [0, 2] }, ceiling: { area: 4.5 }, putty: { coats: 3 } },
+    };
+    p.scene_data.rooms[0].work = work;
+    p.materials.push(
+      { room_id: p.scene_data.rooms[0].id, surface_type: 'primer', material_id: 'primer-deep', custom_price: null },
+      { room_id: p.scene_data.rooms[0].id, surface_type: 'putty', material_id: 'putty-start', custom_price: 300 },
+    );
+    const out = parseProjectInput(p);
+    expect(out.scene_data.rooms[0].work).toEqual(work);
+    expect(out.materials.map((m) => m.surface_type)).toContain('putty');
+  });
+
+  it.each<[string, object]>([
+    ['невідомий вид ремонту', { renovation: 'old' }],
+    ['п’ять шарів', { surfaces: { wall: { coats: 5 } } }],
+    ['дробові шари', { surfaces: { wall: { coats: 1.5 } } }],
+    ['нульова ділянка', { surfaces: { floor: { area: 0 } } }],
+    ['стіни для підлоги', { surfaces: { floor: { walls: [0] } } }],
+    ['неіснуюча стіна', { surfaces: { wall: { walls: [4] } } }],
+    ['порожній список стін', { surfaces: { wall: { walls: [] } } }],
+    ['невідома поверхня', { surfaces: { roof: { coats: 1 } } }],
+  ])('відхиляє обсяг робіт: %s', (_, work) => {
+    expect(broken((p) => (p.scene_data.rooms[0].work = work))).toThrow();
+  });
+
   it('приймає кілька кімнат довільної форми й рахує габарити', () => {
     const p: any = validProject();
     addRoom(p, [

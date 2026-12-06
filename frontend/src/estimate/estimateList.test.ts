@@ -84,7 +84,7 @@ describe("toCsv", () => {
     const csv = toCsv("Дім; 1", buildEstimate(s));
     expect(csv.startsWith("﻿Проєкт;\"Дім; 1\"\r\n")).toBe(true);
     expect(csv).toContain(`"'=A1;""x""";`);
-    expect(csv).toContain("Стіни;Фарба для стін;60,39;66,43;7;л;310;2170");
+    expect(csv).toContain("Стіни;Фарба для стін;уся поверхня;1;60,39;66,43;7;л;310;2170");
   });
 
   it("назва файлу без заборонених символів", () => {

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { estimateRoom, round2 } from "../calc/estimate";
-import type { Estimate, MaterialPrice } from "../calc/estimate";
+import { SURFACES, estimateRoom, isPrep, round2 } from "../calc/estimate";
+import type { Estimate, MaterialPrice, Surface, SurfaceWork } from "../calc/estimate";
 import { useRoomStore } from "../store/roomStore";
 import type {
   Opening,
@@ -30,10 +30,28 @@ function roomOpenings(room: Room, openings: Opening[], rooms: Room[]) {
       const top = Math.min(room.height * 100, opening.sill + opening.height);
       const height = top - opening.sill;
       return height > 0
-        ? [{ width: to - from, height, sill: opening.sill }]
+        ? [{ width: to - from, height, sill: opening.sill, edge }]
         : [];
     }),
   );
+}
+
+/**
+ * Чи має сенс кілька шарів: фарбу, лак, ґрунтовку й шпаклівку наносять
+ * шарами, а шпалери, плитку чи ламінат кладуть один раз.
+ */
+export function layered(surface: Surface, materialId: string | null) {
+  return isPrep(surface) || findMaterial(materialId)?.unit === "liter";
+}
+
+/** Шари й ділянка, які справді йдуть у розрахунок. */
+export function workOf(room: Room, surface: Surface): SurfaceWork {
+  const { coats, walls, area, materialId } = room.surfaces[surface];
+  return {
+    coats: layered(surface, materialId) ? coats : 1,
+    walls: surface === "wall" ? walls : null,
+    area: surface === "baseboard" || isPrep(surface) ? null : area,
+  };
 }
 
 export interface SceneEstimate {
@@ -50,12 +68,15 @@ export function estimateScene({
 }: Pick<SceneSlice, "rooms" | "openings">): SceneEstimate {
   const rooms = all.map((room) => ({
     room,
-    estimate: estimateRoom(room, roomOpenings(room, openings, all), {
-      floor: toPrice(room.surfaces.floor),
-      wall: toPrice(room.surfaces.wall),
-      ceiling: toPrice(room.surfaces.ceiling),
-      baseboard: toPrice(room.surfaces.baseboard),
-    }),
+    estimate: estimateRoom(
+      room,
+      roomOpenings(room, openings, all),
+      Object.fromEntries(SURFACES.map((s) => [s, toPrice(room.surfaces[s])])),
+      {
+        renovation: room.renovation,
+        surfaces: Object.fromEntries(SURFACES.map((s) => [s, workOf(room, s)])),
+      },
+    ),
   }));
   const sum = (pick: (e: Estimate) => number) =>
     round2(rooms.reduce((n, r) => n + pick(r.estimate), 0));

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { parseProject } from "../api/projectData";
-import { SURFACES } from "../calc/estimate";
+import { FINISHES } from "../calc/estimate";
 import {
   MEASURE_LABELS,
   SURFACE_LABELS,
@@ -123,7 +123,7 @@ function Demo() {
               </tr>
             </thead>
             <tbody>
-              {SURFACES.map((s) => {
+              {FINISHES.map((s) => {
                 const e = first.estimate.surfaces[s];
                 const m = findMaterial(first.room.surfaces[s].materialId);
                 return (

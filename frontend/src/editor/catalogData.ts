@@ -3,7 +3,13 @@ import type { Pattern } from "../store/textures";
 // Вбудований каталог на випадок, коли сервер недоступний. Основний
 // приходить із таблиць catalog_items і materials.
 export type CatalogCategory = "furniture" | "door" | "window" | "decor" | "opening";
-export type SurfaceType = "floor" | "wall" | "ceiling" | "baseboard";
+export type SurfaceType =
+  | "floor"
+  | "wall"
+  | "ceiling"
+  | "baseboard"
+  | "primer"
+  | "putty";
 export type MaterialUnit = "m2" | "roll" | "liter" | "pack" | "piece";
 
 /** Двері, вікна й отвори стоять у стіні, а не на підлозі. */
@@ -137,6 +143,11 @@ export const MATERIALS: Material[] = [
   material("ceiling-panel", "Стельові плити", "ceiling", "pack", 2, 260, "tile", ["#f0f0f0", "#e5e2db"]),
   material("baseboard-mdf", "Плінтус МДФ", "baseboard", "piece", 2.5, 185, "plain", ["#ffffff", "#e9e4da", "#8a6a4c"]),
   material("baseboard-pvc", "Плінтус ПВХ", "baseboard", "piece", 2.5, 95, "plain", ["#f5f5f5", "#c9b08f", "#6f6a64"]),
+  // Підготовка: покриття — на один шар.
+  material("primer-deep", "Ґрунтовка глибокого проникнення", "primer", "liter", 10, 58, "plain", ["#e9e7e1"]),
+  material("primer-contact", "Ґрунтовка адгезійна (бетонконтакт)", "primer", "liter", 4, 95, "plain", ["#efcdc6"]),
+  material("putty-start", "Шпаклівка стартова, мішок 25 кг", "putty", "pack", 12, 330, "plain", ["#dcd9d2"]),
+  material("putty-finish", "Шпаклівка фінішна, мішок 20 кг", "putty", "pack", 20, 430, "plain", ["#f4f3ef"]),
 ];
 
 export const UNIT_LABELS: Record<MaterialUnit, string> = {
@@ -152,6 +163,8 @@ export const SURFACE_LABELS: Record<SurfaceType, string> = {
   wall: "Стіни",
   ceiling: "Стеля",
   baseboard: "Плінтус",
+  primer: "Ґрунтовка",
+  putty: "Шпаклівка",
 };
 
 /** Плінтус рахуємо в погонних метрах, решту поверхонь — у квадратних. */
@@ -160,4 +173,6 @@ export const MEASURE_LABELS: Record<SurfaceType, string> = {
   wall: "м²",
   ceiling: "м²",
   baseboard: "м",
+  primer: "м²",
+  putty: "м²",
 };

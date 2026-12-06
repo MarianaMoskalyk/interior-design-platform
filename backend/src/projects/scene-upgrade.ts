@@ -38,6 +38,7 @@ export function upgradeScene(
           { x: 0, y: W },
         ],
         colors: old.colors,
+        work: undefined,
       },
     ],
     objects: old.objects,

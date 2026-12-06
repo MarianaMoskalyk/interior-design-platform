@@ -11,8 +11,12 @@ import {
 import type { Point } from './room-geometry.js';
 
 // Перевірка проєкту перед записом у базу. Зайві поля відкидаємо.
+/** Поверхні з кольором у 3D. */
 export const SURFACES = ['floor', 'wall', 'ceiling', 'baseboard'] as const;
 export type Surface = (typeof SURFACES)[number];
+/** Поверхні, яким призначають матеріал: ще й підготовка під оздоблення. */
+export const MATERIAL_SURFACES = [...SURFACES, 'primer', 'putty'] as const;
+const MAX_COATS = 4;
 
 const MAX_ITEMS = 500;
 const ROOM_MIN = 1;
@@ -81,6 +85,47 @@ function parseColors(value: unknown) {
   return colors;
 }
 
+/** Шари й ділянки поверхонь; звичайні значення клієнт не надсилає. */
+function parseWork(value: unknown, edges: number) {
+  if (value === undefined) return undefined;
+  const w = record(value, 'Обсяг робіт');
+  const work: {
+    renovation?: 'new';
+    surfaces?: Partial<
+      Record<string, { coats?: number; walls?: number[]; area?: number }>
+    >;
+  } = {};
+  if (w.renovation !== undefined)
+    work.renovation = oneOf(w.renovation, 'Вид ремонту', ['new'] as const);
+  if (w.surfaces !== undefined) {
+    const raw = record(w.surfaces, 'Обсяг робіт');
+    const surfaces: NonNullable<typeof work.surfaces> = {};
+    for (const [key, v] of Object.entries(raw)) {
+      const s = oneOf(key, 'Поверхня', MATERIAL_SURFACES);
+      const item = record(v, 'Обсяг робіт');
+      const out: { coats?: number; walls?: number[]; area?: number } = {};
+      if (item.coats !== undefined) {
+        out.coats = number(item.coats, 'Кількість шарів', 1, MAX_COATS);
+        if (!Number.isInteger(out.coats)) fail('Кількість шарів: ціле число');
+      }
+      if (item.walls !== undefined) {
+        if (s !== 'wall') fail('Окремі стіни можна вибрати лише для стін');
+        const walls = list(item.walls, 'Вибрані стіни').map((e) =>
+          number(e, 'Номер стіни', 0, edges - 1),
+        );
+        if (!walls.length || walls.some((e) => !Number.isInteger(e)))
+          fail('Вибрані стіни: потрібні номери стін');
+        out.walls = [...new Set(walls)];
+      }
+      if (item.area !== undefined)
+        out.area = number(item.area, 'Площа ділянки', 0.01, 100_000);
+      surfaces[s] = out;
+    }
+    work.surfaces = surfaces;
+  }
+  return work;
+}
+
 function parseRoom(value: unknown) {
   const r = record(value, 'Кімната');
   if (!Array.isArray(r.points) || r.points.length > LIMITS.points)
@@ -103,6 +148,7 @@ function parseRoom(value: unknown) {
     height: Math.round(height * 100) / 100,
     points,
     colors: parseColors(r.colors),
+    work: parseWork(r.work, points.length),
   };
 }
 type Room = ReturnType<typeof parseRoom>;
@@ -176,7 +222,7 @@ function materialEntry(value: unknown) {
   const m = record(value, 'Матеріал');
   return {
     room_id: id(m.room_id, 'Кімната матеріалу'),
-    surface_type: oneOf(m.surface_type, 'Поверхня', SURFACES),
+    surface_type: oneOf(m.surface_type, 'Поверхня', MATERIAL_SURFACES),
     material_id: id(m.material_id, 'Матеріал'),
     custom_price:
       m.custom_price === null || m.custom_price === undefined

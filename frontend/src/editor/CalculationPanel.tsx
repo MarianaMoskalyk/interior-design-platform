@@ -14,6 +14,8 @@ export default function CalculationPanel() {
   const room = useRoomStore(activeRoom);
   const { estimate } = scene.rooms.find((r) => r.room === room)!;
   const { surfaces } = room;
+  // Ґрунтовка й шпаклівка — лише для нового ремонту.
+  const shown = SURFACES.filter((s) => estimate.surfaces[s].included);
   const many = scene.rooms.length > 1;
   const setPrice = useRoomStore((s) => s.setCustomPrice);
   const openMaterials = useRoomStore((s) => s.openMaterials);
@@ -45,7 +47,7 @@ export default function CalculationPanel() {
             </tr>
           </thead>
           <tbody>
-            {SURFACES.map((s) => {
+            {shown.map((s) => {
               const e = estimate.surfaces[s];
               const m = findMaterial(surfaces[s].materialId);
               return (
@@ -54,6 +56,11 @@ export default function CalculationPanel() {
                     {SURFACE_LABELS[s]}
                     {s === "baseboard" && (
                       <span className="font-normal text-ink-2">, м</span>
+                    )}
+                    {e.coats > 1 && (
+                      <span className="block font-normal text-ink-2">
+                        {e.coats} шари
+                      </span>
                     )}
                   </th>
                   <td className="py-2 pl-1 text-right">{num2(e.area)}</td>
@@ -79,7 +86,8 @@ export default function CalculationPanel() {
         </table>
         <p className="mt-1 text-[12px] text-ink-2 tabular-nums">
           Від площі стін віднято двері, вікна й отвори:{" "}
-          {num2(estimate.openingsArea)} м²
+          {num2(estimate.openingsArea)} м². Кількість = площа + 10&nbsp;% ×
+          шари ÷ покриття одиниці.
         </p>
         <div className="mt-2 px-3 min-h-11 py-1.5 flex items-center justify-between gap-2 rounded-control bg-accent-soft text-accent-strong font-semibold">
           <span className="text-[13px]">
@@ -106,7 +114,7 @@ export default function CalculationPanel() {
 
       <Panel title={many ? `Матеріали: ${room.name}` : "Матеріали"} icon={<Layers size={18} />}>
         <ul className="space-y-4">
-          {SURFACES.map((s) => {
+          {shown.map((s) => {
             const e = estimate.surfaces[s];
             const m = findMaterial(surfaces[s].materialId);
             if (!m)

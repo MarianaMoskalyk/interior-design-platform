@@ -16,6 +16,46 @@ describe("дані проєкту", () => {
     });
   });
 
+  it("зберігає шари, ділянки й новий ремонт, а старі проєкти відкриває як раніше", () => {
+    const s = useRoomStore.getState();
+    const room = s.rooms[0];
+    const rooms = [
+      {
+        ...room,
+        renovation: "new" as const,
+        surfaces: {
+          ...room.surfaces,
+          wall: { ...room.surfaces.wall, coats: 3, walls: [0, 2] },
+          ceiling: { ...room.surfaces.ceiling, area: 4.5 },
+        },
+      },
+    ];
+    const input = toInput({ ...s, rooms });
+    expect(input.scene_data.rooms[0].work).toEqual({
+      renovation: "new",
+      surfaces: { wall: { coats: 3, walls: [0, 2] }, ceiling: { area: 4.5 } },
+    });
+    expect(parseProject(json(input))!.rooms).toEqual(rooms);
+    // Без обсягу робіт: усе як до появи шарів.
+    const plain = toInput(s);
+    expect(plain.scene_data.rooms[0].work).toBeUndefined();
+    const back = parseProject(json(plain))!.rooms[0];
+    expect(back.renovation).toBe("refresh");
+    expect(back.surfaces.wall).toMatchObject({ coats: 1, walls: null, area: null });
+    expect(back.surfaces.putty.coats).toBe(2);
+  });
+
+  it.each([
+    ["забагато шарів", { surfaces: { wall: { coats: 5 } } }],
+    ["дробові шари", { surfaces: { wall: { coats: 1.5 } } }],
+    ["від'ємна площа", { surfaces: { floor: { area: -1 } } }],
+    ["стіни не списком", { surfaces: { wall: { walls: 1 } } }],
+  ])("не відкриває проєкт: %s", (_, work) => {
+    const input = toInput(useRoomStore.getState()) as any;
+    input.scene_data.rooms[0].work = work;
+    expect(parseProject(json(input))).toBeNull();
+  });
+
   it("новий порожній проєкт відкривається", () => {
     expect(parseProject(json(emptyProject()))).not.toBeNull();
   });

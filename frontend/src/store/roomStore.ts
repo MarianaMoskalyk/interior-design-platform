@@ -24,7 +24,8 @@ import type {
 import { edgeOf, innerPoint } from "../editor/polygon";
 import * as edit from "../editor/roomEdit";
 import type { Edited, Layout } from "../editor/roomEdit";
-import type { Surface } from "../calc/estimate";
+import { DEFAULT_COATS, FULL_WORK } from "../calc/estimate";
+import type { Renovation, Surface, SurfaceWork } from "../calc/estimate";
 import { OBJECTS, OPENINGS, isOpeningCategory } from "../editor/catalogData";
 import { catalog, isCeilingItem, isCurtains, isWallItem } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
@@ -34,12 +35,15 @@ export type Tool = "select" | "move" | "rotate" | "measure";
 
 export type LeftTab = "structures" | "objects" | "materials";
 
-export interface SurfaceMaterial {
+/** Матеріал поверхні та обсяг робіт: шари й ділянка. */
+export interface SurfaceMaterial extends SurfaceWork {
   materialId: string | null;
   color: string;
   /** Ціна користувача; null — брати з каталогу. */
   customPrice: number | null;
 }
+
+
 
 const SILL_CM = 80; // типова висота підвіконня
 const PICTURE_CENTER_CM = 150; // картини вішають центром на рівні очей
@@ -49,6 +53,7 @@ const NO_SPACE = "На стінах немає вільного місця дл�
 
 export interface Room extends RoomShape {
   surfaces: Record<Surface, SurfaceMaterial>;
+  renovation: Renovation;
 }
 
 /** Вибрана стіна або кут кімнати. */
@@ -116,6 +121,9 @@ export interface RoomStore extends SceneSlice {
   assignMaterial: (surface: Surface, materialId: string | null) => void;
   setMaterialColor: (surface: Surface, color: string) => void;
   setCustomPrice: (surface: Surface, price: number | null) => void;
+  /** Шари й ділянка поверхні активної кімнати. */
+  setSurfaceWork: (surface: Surface, work: Partial<SurfaceWork>) => void;
+  setRenovation: (renovation: Renovation) => void;
   setLeftTab: (tab: LeftTab) => void;
   setActiveSurface: (surface: Surface) => void;
   openMaterials: (surface: Surface) => void;
@@ -255,7 +263,8 @@ function makeOpening(
 const byId = (id: string) =>
   [...OBJECTS, ...OPENINGS].find((o) => o.id === id)!;
 
-function makeSurface(materialId: string | null): SurfaceMaterial {
+/** Обраний матеріал із типовим кольором; шари й ділянку задають окремо. */
+function pickMaterial(materialId: string | null) {
   const m = catalog.materials.find((x) => x.id === materialId);
   return {
     materialId: m?.id ?? null,
@@ -264,16 +273,27 @@ function makeSurface(materialId: string | null): SurfaceMaterial {
   };
 }
 
+export const makeSurface = (
+  surface: Surface,
+  materialId: string | null = null,
+): SurfaceMaterial => ({
+  ...pickMaterial(materialId),
+  ...FULL_WORK,
+  coats: DEFAULT_COATS[surface],
+});
+
 const makeSurfaces = (
   floor: string | null = null,
   wall: string | null = null,
   ceiling: string | null = null,
   baseboard: string | null = null,
-) => ({
-  floor: makeSurface(floor),
-  wall: makeSurface(wall),
-  ceiling: makeSurface(ceiling),
-  baseboard: makeSurface(baseboard),
+): Record<Surface, SurfaceMaterial> => ({
+  floor: makeSurface("floor", floor),
+  wall: makeSurface("wall", wall),
+  ceiling: makeSurface("ceiling", ceiling),
+  baseboard: makeSurface("baseboard", baseboard),
+  primer: makeSurface("primer"),
+  putty: makeSurface("putty"),
 });
 
 // Приклад кімнати для роботи без сервера.
@@ -283,6 +303,7 @@ const START_ROOM: Room = {
   height: 2.7,
   points: rectangle(0, 0, 600, 450),
   surfaces: makeSurfaces("laminate", "wall-paint", "ceiling-paint"),
+  renovation: "refresh",
 };
 const startOpening = (itemId: string, edge: number, offset: number) =>
   makeOpening(byId(itemId), { roomId: START_ROOM.id, edge, offset }, START_ROOM);
@@ -373,7 +394,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     const added = editRooms((layout) =>
       edit.addRoom(
         layout,
-        { ...room, id, surfaces: makeSurfaces() },
+        { ...room, id, surfaces: makeSurfaces(), renovation: "refresh" },
         activeRoomId,
       ),
     );
@@ -580,11 +601,18 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   toggleSnap: () => set((s) => ({ snap: !s.snap })),
 
   assignMaterial: (surface, materialId) =>
-    set((s) => withSurface(s, surface, makeSurface(materialId))),
+    // Інший матеріал — ті самі шари й ділянка.
+    set((s) => withSurface(s, surface, pickMaterial(materialId))),
   setMaterialColor: (surface, color) =>
     set((s) => withSurface(s, surface, { color })),
   setCustomPrice: (surface, customPrice) =>
     set((s) => withSurface(s, surface, { customPrice })),
+  setSurfaceWork: (surface, work) =>
+    set((s) => withSurface(s, surface, work)),
+  setRenovation: (renovation) =>
+    set((s) => ({
+      rooms: s.rooms.map((r) => (r === activeRoom(s) ? { ...r, renovation } : r)),
+    })),
   setLeftTab: (leftTab) => set({ leftTab }),
   setActiveSurface: (activeSurface) => set({ activeSurface }),
   openMaterials: (activeSurface) =>

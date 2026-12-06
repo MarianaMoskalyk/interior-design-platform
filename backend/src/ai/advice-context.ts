@@ -13,6 +13,8 @@ const SURFACE = {
   wall: 'стіни',
   ceiling: 'стеля',
   baseboard: 'плінтус',
+  primer: 'ґрунтовка',
+  putty: 'шпаклівка',
 } as const;
 
 export interface RoomForAi extends Pick<ProjectInput, 'scene_data'> {
@@ -66,6 +68,9 @@ export function describeRoom({ scene_data: scene, materials }: RoomForAi) {
       ),
       ...(chosen.length ? [] : ['- не вибрано']),
       `Кольори: підлога ${r.colors.floor}, стіни ${r.colors.wall}, стеля ${r.colors.ceiling}.`,
+      r.work?.renovation === 'new'
+        ? 'Ремонт новий: стіни й стелю ґрунтують і шпаклюють.'
+        : 'Ремонт: оновлення без підготовки стін.',
     );
   }
   return lines.join('\n');

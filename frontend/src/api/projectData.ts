@@ -3,20 +3,51 @@ import type { Opening, RoomShape, SceneObject } from "../editor/geometry";
 import { roomsProblem } from "../editor/polygon";
 import type { Point } from "../editor/polygon";
 import { ROOM_MAX, ROOM_MIN } from "../editor/roomValidation";
-import type { Surface } from "../calc/estimate";
+import { DEFAULT_COATS, FINISHES, MAX_COATS, SURFACES, isPrep } from "../calc/estimate";
+import { catalog } from "../store/catalog";
+import type { FinishSurface, Surface } from "../calc/estimate";
 import type { Room, SceneSlice, SurfaceMaterial } from "../store/roomStore";
 
 // Перетворення між станом редактора й даними API.
-const SURFACES: Surface[] = ["floor", "wall", "ceiling", "baseboard"];
+const NO_COLOR = "#eeeae3";
 /** Колір плінтуса з'явився пізніше, у старих проєктах його немає. */
 const BASEBOARD_COLOR = "#ffffff";
+
+/** Обсяг робіт у сцені; поля зі звичайними значеннями не пишемо. */
+export interface SavedWork {
+  renovation?: "new";
+  surfaces?: Partial<
+    Record<Surface, { coats?: number; walls?: number[]; area?: number }>
+  >;
+}
+
+function workOf(room: Room): SavedWork | undefined {
+  const surfaces: NonNullable<SavedWork["surfaces"]> = {};
+  for (const s of SURFACES) {
+    const { coats, walls, area } = room.surfaces[s];
+    const w = {
+      ...(coats !== DEFAULT_COATS[s] && { coats }),
+      ...(walls !== null && { walls }),
+      ...(area !== null && { area }),
+    };
+    if (Object.keys(w).length) surfaces[s] = w;
+  }
+  const work: SavedWork = {
+    ...(room.renovation === "new" && { renovation: "new" as const }),
+    ...(Object.keys(surfaces).length && { surfaces }),
+  };
+  return Object.keys(work).length ? work : undefined;
+}
 
 export interface ProjectInput {
   name: string;
   /** Габарити плану сервер рахує сам. */
   scene_data: {
     version: 2;
-    rooms: (RoomShape & { colors: Record<Surface, string> })[];
+    rooms: (RoomShape & {
+      colors: Record<FinishSurface, string>;
+      work?: SavedWork;
+    })[];
     objects: SceneObject[];
     openings: Opening[];
   };
@@ -44,8 +75,9 @@ export function toInput(s: SavedScene): ProjectInput {
     name: s.projectName,
     scene_data: {
       version: 2,
-      rooms: s.rooms.map(({ surfaces, ...room }) => ({
+      rooms: s.rooms.map(({ surfaces, renovation: _r, ...room }, i) => ({
         ...room,
+        work: workOf(s.rooms[i]),
         colors: {
           floor: surfaces.floor.color,
           wall: surfaces.wall.color,
@@ -124,17 +156,43 @@ function parseRoom(v: unknown): Room | null {
     !isRecord(v.colors)
   )
     return null;
+  const work = v.work === undefined ? {} : v.work;
+  if (!isRecord(work)) return null;
+  const saved = work.surfaces === undefined ? {} : work.surfaces;
+  if (!isRecord(saved)) return null;
   const surfaces = {} as Record<Surface, SurfaceMaterial>;
   for (const surface of SURFACES) {
     const color =
       surface === "baseboard"
         ? (v.colors.baseboard ?? BASEBOARD_COLOR)
-        : v.colors[surface];
+        : FINISHES.includes(surface as FinishSurface)
+          ? v.colors[surface]
+          : NO_COLOR; // у підготовки кольору немає: колір візьмемо з матеріалу
     if (!isText(color) || !/^#[0-9a-f]{6}$/i.test(color)) return null;
-    surfaces[surface] = { materialId: null, color, customPrice: null };
+    const w = saved[surface] ?? {};
+    if (!isRecord(w)) return null;
+    const coats = w.coats ?? DEFAULT_COATS[surface];
+    const walls = w.walls ?? null;
+    const area = w.area ?? null;
+    if (
+      !isNumber(coats, 1, MAX_COATS) ||
+      !Number.isInteger(coats) ||
+      !(walls === null || (Array.isArray(walls) && walls.every((e) => isNumber(e, 0)))) ||
+      !(area === null || isNumber(area, 0.01, 100_000))
+    )
+      return null;
+    surfaces[surface] = {
+      materialId: null,
+      color,
+      customPrice: null,
+      coats,
+      walls: walls as number[] | null,
+      area,
+    };
   }
   const { id, name, height, points } = v;
-  return { id, name, height, points, surfaces };
+  const renovation = work.renovation === "new" ? "new" : "refresh";
+  return { id, name, height, points, surfaces, renovation };
 }
 
 /** null — дані пошкоджено, відкривати такий проєкт не можна. */
@@ -175,6 +233,10 @@ export function parseProject(raw: unknown): SavedScene | null {
       return null;
     room.surfaces[surface].materialId = m.material_id;
     room.surfaces[surface].customPrice = price;
+    if (isPrep(surface))
+      room.surfaces[surface].color =
+        catalog.materials.find((x) => x.id === m.material_id)?.colors[0] ??
+        NO_COLOR;
   }
   return { projectName: raw.name, rooms, objects, openings };
 }

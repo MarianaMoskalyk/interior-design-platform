@@ -1,7 +1,7 @@
 // Початковий каталог. Моделі й текстури малює редактор, тому адреси мають
 // вигляд procedural://<назва>?colors=<варіанти>.
 type Category = 'furniture' | 'door' | 'window' | 'decor' | 'opening';
-type Surface = 'floor' | 'wall' | 'ceiling' | 'baseboard';
+type Surface = 'floor' | 'wall' | 'ceiling' | 'baseboard' | 'primer' | 'putty';
 type Unit = 'm2' | 'roll' | 'liter' | 'pack' | 'piece';
 
 const item = (
@@ -75,4 +75,9 @@ export const MATERIALS = [
   // У плінтуса покриття — довжина однієї планки в метрах.
   material('baseboard-mdf', 'Плінтус МДФ', 'baseboard', 'piece', 2.5, 185, 'plain', 'ffffff,e9e4da,8a6a4c'),
   material('baseboard-pvc', 'Плінтус ПВХ', 'baseboard', 'piece', 2.5, 95, 'plain', 'f5f5f5,c9b08f,6f6a64'),
+  // Підготовка під оздоблення: покриття — на один шар.
+  material('primer-deep', 'Ґрунтовка глибокого проникнення', 'primer', 'liter', 10, 58, 'plain', 'e9e7e1'),
+  material('primer-contact', 'Ґрунтовка адгезійна (бетонконтакт)', 'primer', 'liter', 4, 95, 'plain', 'efcdc6'),
+  material('putty-start', 'Шпаклівка стартова, мішок 25 кг', 'putty', 'pack', 12, 330, 'plain', 'dcd9d2'),
+  material('putty-finish', 'Шпаклівка фінішна, мішок 20 кг', 'putty', 'pack', 20, 430, 'plain', 'f4f3ef'),
 ];

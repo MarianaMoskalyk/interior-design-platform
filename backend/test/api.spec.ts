@@ -97,6 +97,26 @@ describe('проєкти', () => {
     expect(body.materials).toHaveLength(1);
   });
 
+  it('зберігає обсяг робіт, ґрунтовку й шпаклівку', async () => {
+    const p: any = validProject();
+    const room = p.scene_data.rooms[0].id;
+    p.scene_data.rooms[0].work = {
+      renovation: 'new',
+      surfaces: { wall: { coats: 2, walls: [1] }, putty: { coats: 3 } },
+    };
+    p.materials.push(
+      { room_id: room, surface_type: 'primer', material_id: 'primer-deep', custom_price: null },
+      { room_id: room, surface_type: 'putty', material_id: 'putty-finish', custom_price: 400 },
+    );
+    const { id } = (await http().post('/api/projects').send(p).expect(201)).body;
+    const { body } = await http().get(`/api/projects/${id}`).expect(200);
+    expect(body.scene_data.rooms[0].work).toEqual(p.scene_data.rooms[0].work);
+    expect(body.materials).toEqual(expect.arrayContaining([
+      expect.objectContaining({ surface_type: 'putty', material_id: 'putty-finish', custom_price: 400 }),
+      expect.objectContaining({ surface_type: 'primer', material_id: 'primer-deep' }),
+    ]));
+  });
+
   it('показує список і видаляє', async () => {
     const { id } = await createProject();
     const { body } = await http().get('/api/projects').expect(200);

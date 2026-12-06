@@ -5,8 +5,42 @@ import type { Point } from "../editor/polygon";
 
 export const RESERVE = 0.1; // технологічний запас 10 %
 
-export type Surface = "floor" | "wall" | "ceiling" | "baseboard";
-export const SURFACES: Surface[] = ["wall", "ceiling", "floor", "baseboard"];
+/** Оздоблення видно в 3D; ґрунтовка й шпаклівка — підготовка під нього. */
+export type FinishSurface = "floor" | "wall" | "ceiling" | "baseboard";
+export type PrepSurface = "primer" | "putty";
+export type Surface = FinishSurface | PrepSurface;
+export const FINISHES: FinishSurface[] = ["wall", "ceiling", "floor", "baseboard"];
+export const PREPS: PrepSurface[] = ["primer", "putty"];
+export const SURFACES: Surface[] = [...PREPS, ...FINISHES];
+export const isPrep = (s: Surface): s is PrepSurface =>
+  s === "primer" || s === "putty";
+
+export const MAX_COATS = 4;
+
+/** Новий ремонт: перед оздобленням стіни й стелю ґрунтують і шпаклюють. */
+export type Renovation = "refresh" | "new";
+
+/**
+ * Яку частину поверхні обробляють. walls — номери стін (лише для стін),
+ * area — власна площа, м². Обидва null — уся поверхня.
+ */
+export interface SurfaceWork {
+  coats: number;
+  walls: number[] | null;
+  area: number | null;
+}
+
+export const FULL_WORK: SurfaceWork = { coats: 1, walls: null, area: null };
+
+/** Ґрунтують двічі (до й після шпаклівки), шпаклюють стартовим і фінішним шаром. */
+export const DEFAULT_COATS: Record<Surface, number> = {
+  floor: 1,
+  wall: 1,
+  ceiling: 1,
+  baseboard: 1,
+  primer: 2,
+  putty: 2,
+};
 
 /** Прорізи, нижчі за це над підлогою, переривають плінтус, см. */
 export const BASEBOARD_CM = 10;
@@ -23,6 +57,8 @@ export interface OpeningSize {
   height: number;
   /** Висота низу над підлогою; без неї — 0. */
   sill?: number;
+  /** На якій стіні; без неї проріз рахується лише для всіх стін разом. */
+  edge?: number;
 }
 
 export interface MaterialPrice {
@@ -33,8 +69,11 @@ export interface MaterialPrice {
 }
 
 export interface SurfaceEstimate {
-  /** Площа, м²; у плінтуса — довжина, м. */
+  /** Чи входить у кошторис: підготовку рахуємо лише для нового ремонту. */
+  included: boolean;
+  /** Площа одного шару, м²; у плінтуса — довжина, м. */
   area: number;
+  coats: number;
   reserve: number;
   areaWithReserve: number;
   /** null — матеріал не призначено. */
@@ -99,21 +138,58 @@ export function baseboardLength(room: RoomSize, openings: OpeningSize[]) {
   return Math.max(0, clean(around - gaps));
 }
 
-/** Кількість цілих одиниць: площа із запасом / покриття, округлено вгору. */
-export function materialQuantity(area: number, coverage: number) {
+/** Площа вибраних стін: довжина × висота мінус прорізи саме в них. */
+export function chosenWallsArea(
+  room: RoomSize,
+  openings: OpeningSize[],
+  walls: number[],
+) {
+  assertPositive("Висота", room.height);
+  const n = room.points.length;
+  const chosen = [...new Set(walls)].filter((w) => w >= 0 && w < n);
+  const gross = chosen.reduce((sum, w) => {
+    const a = room.points[w];
+    const b = room.points[(w + 1) % n];
+    return sum + (Math.hypot(b.x - a.x, b.y - a.y) / 100) * room.height;
+  }, 0);
+  const holes = openingsArea(
+    openings.filter((o) => o.edge !== undefined && chosen.includes(o.edge)),
+  );
+  return Math.max(0, clean(gross - holes));
+}
+
+/** Площа одного шару з урахуванням вибраної ділянки. */
+function workArea(full: number, work: SurfaceWork, walls?: () => number) {
+  if (work.area !== null) {
+    assertPositive("Площа ділянки", work.area);
+    return work.area;
+  }
+  return work.walls !== null && walls ? walls() : full;
+}
+
+/**
+ * Кількість цілих одиниць: площа із запасом × шари / покриття,
+ * округлено вгору.
+ */
+export function materialQuantity(area: number, coverage: number, coats = 1) {
   assertPositive("Покриття одиниці", coverage);
-  return Math.ceil(clean((area * (1 + RESERVE)) / coverage));
+  if (!Number.isInteger(coats) || coats < 1 || coats > MAX_COATS)
+    throw new RangeError(`Шарів: від 1 до ${MAX_COATS}`);
+  return Math.ceil(clean((area * (1 + RESERVE) * coats) / coverage));
 }
 
 export function estimateSurface(
   area: number,
   material: MaterialPrice | null,
+  coats = 1,
 ): SurfaceEstimate {
-  const quantity = material && materialQuantity(area, material.coverage);
+  const quantity = material && materialQuantity(area, material.coverage, coats);
   const price = material?.price ?? null;
   if (price !== null && (!Number.isFinite(price) || price < 0))
     throw new RangeError("Ціна: потрібне невід'ємне число");
   return {
+    included: true,
+    coats,
     area: round2(area),
     reserve: round2(area * RESERVE),
     areaWithReserve: round2(area * (1 + RESERVE)),
@@ -122,22 +198,52 @@ export function estimateSurface(
   };
 }
 
+export interface RoomWork {
+  renovation: Renovation;
+  surfaces: Partial<Record<Surface, SurfaceWork>>;
+}
+
+const skipped = (coats: number): SurfaceEstimate => ({
+  included: false,
+  area: 0,
+  coats,
+  reserve: 0,
+  areaWithReserve: 0,
+  quantity: null,
+  cost: null,
+});
+
 export function estimateRoom(
   room: RoomSize,
   openings: OpeningSize[],
-  materials: Record<Surface, MaterialPrice | null>,
+  materials: Partial<Record<Surface, MaterialPrice | null>>,
+  work: RoomWork = { renovation: "refresh", surfaces: {} },
 ): Estimate {
+  const of = (s: Surface) => work.surfaces[s] ?? FULL_WORK;
   const floor = floorArea(room);
-  const surfaces = {
-    floor: estimateSurface(floor, materials.floor),
-    ceiling: estimateSurface(floor, materials.ceiling),
-    wall: estimateSurface(wallsArea(room, openings), materials.wall),
+  const wall = workArea(wallsArea(room, openings), of("wall"), () =>
+    chosenWallsArea(room, openings, of("wall").walls ?? []),
+  );
+  const ceiling = workArea(floor, of("ceiling"));
+  const surface = (s: Surface, area: number) =>
+    estimateSurface(area, materials[s] ?? null, of(s).coats);
+  // Ґрунтують і шпаклюють ті самі ділянки стін і стелі, що й оздоблюють.
+  const prep = (s: PrepSurface) =>
+    work.renovation === "new"
+      ? surface(s, clean(wall + ceiling))
+      : skipped(of(s).coats);
+  const surfaces: Record<Surface, SurfaceEstimate> = {
+    primer: prep("primer"),
+    putty: prep("putty"),
+    floor: surface("floor", workArea(floor, of("floor"))),
+    ceiling: surface("ceiling", ceiling),
+    wall: surface("wall", wall),
     baseboard: estimateSurface(
       baseboardLength(room, openings),
-      materials.baseboard,
+      materials.baseboard ?? null,
     ),
   };
-  const list = SURFACES.map((s) => surfaces[s]);
+  const list = SURFACES.map((s) => surfaces[s]).filter((s) => s.included);
   return {
     openingsArea: round2(openingsArea(openings)),
     surfaces,

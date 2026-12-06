@@ -1,7 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { MEASURE_LABELS, SURFACE_LABELS } from "../editor/catalogData";
 import { num, num2, uah2 } from "../editor/format";
-import { totalLabel } from "./estimateList";
+import { totalLabel, workLabel } from "./estimateList";
 import type { EstimateList, ItemRow } from "./estimateList";
 
 export function Warning({ children }: { children: string }) {
@@ -55,6 +55,9 @@ export function EstimateTables({ estimate: e }: { estimate: EstimateList }) {
               <tr key={`${room.id}:${m.surface}`} className="border-t border-line">
                 <th className={`${TD} text-left font-medium`}>
                   {SURFACE_LABELS[m.surface]}
+                  <span className="block text-[12px] font-normal text-ink-2">
+                    {workLabel(m)}
+                  </span>
                 </th>
                 <td className={TD}>
                   {m.material ?? <span className="text-ink-2">Не вибрано</span>}
@@ -97,7 +100,7 @@ export function EstimateTables({ estimate: e }: { estimate: EstimateList }) {
       </p>
       <p className="mt-2 text-[13px] text-ink-2">
         Від площі стін віднято двері та вікна: {num2(e.openingsArea)} м².
-        Кількість округлено до цілої одиниці{e.rooms.length > 1 && " для кожної кімнати окремо"}. Меблі й роботу не враховано.
+        Кількість = площа із запасом × шари ÷ покриття одиниці, округлено до цілої одиниці{e.rooms.length > 1 && " для кожної кімнати окремо"}. Меблі й роботу не враховано.
       </p>
 
       <Items title="Меблі та декор" rows={e.items} empty="Предметів ще немає." />

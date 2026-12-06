@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rectangle } from "../editor/geometry";
 import {
   baseboardLength,
+  chosenWallsArea,
   estimateRoom,
   estimateSurface,
   floorArea,
@@ -74,6 +75,8 @@ describe("кількість", () => {
 describe("вартість поверхні", () => {
   it("кількість × ціна", () => {
     expect(estimateSurface(27, { coverage: 1, price: 520 })).toEqual({
+      included: true,
+      coats: 1,
       area: 27,
       reserve: 2.7,
       areaWithReserve: 29.7,
@@ -198,5 +201,80 @@ describe("округлення до двох знаків", () => {
     [14419, 14419],
   ])("%s → %s", (input, expected) => {
     expect(round2(input)).toBe(expected);
+  });
+});
+
+describe("шари, ділянки й новий ремонт", () => {
+  const paint = { coverage: 10, price: 310 };
+  const sideDoor = { ...door, edge: 2 };
+  const work = (surfaces: object, renovation: "new" | "refresh" = "refresh") => ({
+    renovation,
+    surfaces,
+  });
+
+  it("кожен шар додає матеріал", () => {
+    // 52,29 × 1,1 × 2 / 10 = 11,50 → 12
+    expect(materialQuantity(52.29, 10, 2)).toBe(12);
+    expect(materialQuantity(52.29, 10, 4)).toBe(24);
+    expect(() => materialQuantity(10, 10, 0)).toThrow(RangeError);
+    expect(() => materialQuantity(10, 10, 5)).toThrow(RangeError);
+    expect(() => materialQuantity(10, 10, 1.5)).toThrow(RangeError);
+  });
+
+  it("вибрані стіни: лише їхня площа й прорізи в них", () => {
+    // (6 + 6) × 2,7 − 1,89 (двері на стіні 3)
+    expect(chosenWallsArea(room, [sideDoor], [0, 2])).toBe(30.51);
+    expect(chosenWallsArea(room, [sideDoor], [0])).toBe(16.2);
+    expect(chosenWallsArea(room, [sideDoor], [])).toBe(0);
+    expect(chosenWallsArea(room, [], [0, 0, 9])).toBe(16.2); // повтори й зайві номери
+  });
+
+  it("одна стіна у два шари", () => {
+    const e = estimateRoom(room, [sideDoor], { wall: paint }, work({
+      wall: { coats: 2, walls: [0], area: null },
+    }));
+    // 16,2 × 1,1 × 2 / 10 = 3,56 → 4 л
+    expect(e.surfaces.wall).toMatchObject({ area: 16.2, coats: 2, quantity: 4, cost: 1240 });
+  });
+
+  it("своя ділянка замість усієї поверхні", () => {
+    const e = estimateRoom(room, [], { floor: { coverage: 1, price: 100 } }, work({
+      floor: { coats: 1, walls: null, area: 5 },
+    }));
+    expect(e.surfaces.floor).toMatchObject({ area: 5, quantity: 6, cost: 600 });
+    expect(() =>
+      estimateRoom(room, [], {}, work({ wall: { coats: 1, walls: null, area: 0 } })),
+    ).toThrow(RangeError);
+  });
+
+  it("новий ремонт додає ґрунтовку й шпаклівку на стіни й стелю", () => {
+    const materials = {
+      wall: paint,
+      primer: { coverage: 10, price: 58 },
+      putty: { coverage: 12, price: 330 },
+    };
+    const prep = { coats: 2, walls: null, area: null };
+    const fresh = estimateRoom(room, [door, window_], materials, work(
+      { primer: prep, putty: prep },
+      "new",
+    ));
+    // 52,29 (стіни) + 27 (стеля) = 79,29 м² на шар
+    // ґрунтовка: 79,29 × 1,1 × 2 / 10 = 17,44 → 18 л × 58 = 1 044
+    expect(fresh.surfaces.primer).toMatchObject({ included: true, area: 79.29, quantity: 18, cost: 1044 });
+    // шпаклівка: 79,29 × 1,1 × 2 / 12 = 14,54 → 15 мішків × 330 = 4 950
+    expect(fresh.surfaces.putty).toMatchObject({ quantity: 15, cost: 4950 });
+    expect(fresh.total).toBe(1860 + 1044 + 4950);
+
+    const refresh = estimateRoom(room, [door, window_], materials, work({ primer: prep, putty: prep }));
+    expect(refresh.surfaces.primer.included).toBe(false);
+    expect(refresh.total).toBe(1860);
+  });
+
+  it("підготовка повторює вибрану ділянку стін", () => {
+    const e = estimateRoom(room, [sideDoor], {}, work({
+      wall: { coats: 1, walls: [0], area: null },
+      ceiling: { coats: 1, walls: null, area: 4 },
+    }, "new"));
+    expect(e.surfaces.putty.area).toBe(20.2); // 16,2 + 4
   });
 });

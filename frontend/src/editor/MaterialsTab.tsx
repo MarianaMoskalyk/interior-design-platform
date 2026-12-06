@@ -1,5 +1,11 @@
 import { Check } from "lucide-react";
+import { MAX_COATS, isPrep } from "../calc/estimate";
+import type { Renovation, Surface } from "../calc/estimate";
 import { activeRoom, useRoomStore } from "../store/roomStore";
+import type { Room } from "../store/roomStore";
+import { NumberField } from "../ui/NumberField";
+import { edgeOf } from "./polygon";
+import { layered, useEstimate } from "./useEstimate";
 import { swatchUrl } from "../store/textures";
 import { Segmented } from "../ui";
 import { catalog } from "../store/catalog";
@@ -7,32 +13,164 @@ import { MEASURE_LABELS, SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
 import { num, uah } from "./format";
 import { RoomSelect } from "./RoomPanel";
 
-const SURFACES = (["floor", "wall", "ceiling", "baseboard"] as const).map((value) => ({
-  value,
-  label: SURFACE_LABELS[value],
-}));
+const options = <T extends Surface>(list: T[]) =>
+  list.map((value) => ({ value, label: SURFACE_LABELS[value] }));
+const FINISH_OPTIONS = options(["floor", "wall", "ceiling", "baseboard"]);
+const PREP_OPTIONS = options(["primer", "putty"]);
+const RENOVATION: { value: Renovation; label: string }[] = [
+  { value: "refresh", label: "Оновлення" },
+  { value: "new", label: "Новий ремонт" },
+];
+
+type Part = "all" | "walls" | "area";
+
+/** Шари й ділянка: скільки й де наносити матеріал. */
+function WorkFields({ room, surface }: { room: Room; surface: Surface }) {
+  const set = useRoomStore((s) => s.setSurfaceWork);
+  const scene = useEstimate();
+  const current = room.surfaces[surface];
+  const estimate = scene.rooms.find((r) => r.room.id === room.id)?.estimate;
+  const area = estimate?.surfaces[surface].area ?? 0;
+  const part: Part =
+    current.area !== null ? "area" : current.walls !== null ? "walls" : "all";
+  const parts: { value: Part; label: string }[] = [
+    { value: "all", label: surface === "wall" ? "Усі стіни" : "Уся" },
+    ...(surface === "wall" ? [{ value: "walls" as const, label: "Вибрані" }] : []),
+    { value: "area", label: "Ділянка" },
+  ];
+  const choosePart = (next: Part) =>
+    set(surface, {
+      walls: next === "walls" ? (current.walls ?? [0]) : null,
+      area: next === "area" ? (current.area ?? Math.max(1, Math.round(area))) : null,
+    });
+  const toggleWall = (edge: number) => {
+    const walls = current.walls ?? [];
+    const next = walls.includes(edge)
+      ? walls.filter((w) => w !== edge)
+      : [...walls, edge].sort((a, b) => a - b);
+    if (next.length) set(surface, { walls: next });
+  };
+  const showCoats = layered(surface, current.materialId);
+
+  return (
+    <div className="mb-3 p-2.5 space-y-2.5 rounded-xl border border-line">
+      <p className="text-[12px] font-medium text-ink-2">Обсяг робіт</p>
+      {showCoats && (
+        <NumberField
+          key={`${room.id}:${surface}:coats`}
+          label="Шарів"
+          unit="шт."
+          value={current.coats}
+          min={1}
+          max={MAX_COATS}
+          onCommit={(coats) => set(surface, { coats: Math.round(coats) })}
+        />
+      )}
+      {isPrep(surface) ? (
+        <p className="text-[12px] text-ink-2 tabular-nums">
+          Наносять на ті самі стіни й стелю, що й оздоблення: {num(area)} м²
+          на шар.
+        </p>
+      ) : (
+        <>
+          <Segmented
+            label="Що обробляємо"
+            value={part}
+            onChange={choosePart}
+            options={parts}
+          />
+          {part === "walls" && (
+            <ul className="grid grid-cols-2 gap-1.5">
+              {room.points.map((_, edge) => (
+                <li key={edge}>
+                  <label className="h-8 px-1.5 flex items-center gap-1.5 rounded-lg border border-line text-[12px] whitespace-nowrap cursor-pointer has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                    <input
+                      type="checkbox"
+                      checked={current.walls?.includes(edge) ?? false}
+                      onChange={() => toggleWall(edge)}
+                      className="accent-accent"
+                    />
+                    Стіна {edge + 1}
+                    <span className="ml-auto text-[11px] text-ink-2 tabular-nums">
+                      {num(edgeOf(room.points, edge).length / 100)} м
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          {part === "area" && (
+            <NumberField
+              key={`${room.id}:${surface}:area`}
+              label="Площа ділянки"
+              unit="м²"
+              value={current.area}
+              min={0.1}
+              max={10000}
+              onCommit={(value) => set(surface, { area: value })}
+            />
+          )}
+          <p className="text-[12px] text-ink-2 tabular-nums">
+            У розрахунку: {num(area)} м²
+            {showCoats && current.coats > 1 && ` × ${current.coats} шари`}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function MaterialsTab() {
   const surface = useRoomStore((s) => s.activeSurface);
   const setSurface = useRoomStore((s) => s.setActiveSurface);
-  const current = useRoomStore((s) => activeRoom(s).surfaces[surface]);
+  const current = useRoomStore((s) => {
+    const r = activeRoom(s);
+    return r.surfaces[r.renovation !== "new" && isPrep(s.activeSurface) ? "wall" : s.activeSurface];
+  });
   const assign = useRoomStore((s) => s.assignMaterial);
   const setColor = useRoomStore((s) => s.setMaterialColor);
+  const room = useRoomStore(activeRoom);
+  const setRenovation = useRoomStore((s) => s.setRenovation);
+  const fresh = room.renovation === "new";
+  // Із «нового ремонту» повернулися до оновлення — підготовки вже немає.
+  const shown = !fresh && isPrep(surface) ? "wall" : surface;
 
   return (
     <>
       <RoomSelect />
       <Segmented
-        label="Поверхня"
-        value={surface}
-        onChange={setSurface}
-        options={SURFACES}
+        label="Ремонт"
+        value={room.renovation}
+        onChange={setRenovation}
+        options={RENOVATION}
+        className="mb-1"
       />
+      <p className="mb-2.5 text-[12px] text-ink-2">
+        {fresh
+          ? "Перед оздобленням стіни й стелю ґрунтують і шпаклюють."
+          : "Матеріал наносять на готову основу, без підготовки."}
+      </p>
+      <Segmented
+        label="Поверхня"
+        value={shown}
+        onChange={setSurface}
+        options={FINISH_OPTIONS}
+      />
+      {fresh && (
+        <Segmented
+          label="Підготовка"
+          value={shown}
+          onChange={setSurface}
+          options={PREP_OPTIONS}
+          className="mt-1.5"
+        />
+      )}
       <p className="my-2.5 text-[12px] text-ink-2">
         Виберіть поверхню тут або натисніть на неї у 3D.
       </p>
+      {shown !== "baseboard" && <WorkFields room={room} surface={shown} />}
       <ul className="space-y-2">
-        {catalog.materials.filter((m) => m.surface_type === surface).map((m) => {
+        {catalog.materials.filter((m) => m.surface_type === shown).map((m) => {
           const active = m.id === current.materialId;
           const color = active ? current.color : m.colors[0];
           return (
@@ -45,7 +183,7 @@ export default function MaterialsTab() {
               <button
                 type="button"
                 aria-pressed={active}
-                onClick={() => assign(surface, active ? null : m.id)}
+                onClick={() => assign(shown, active ? null : m.id)}
                 title={active ? "Прибрати матеріал" : `Призначити: ${m.name}`}
                 className="w-full p-2 flex items-center gap-3 text-left"
               >
@@ -78,7 +216,7 @@ export default function MaterialsTab() {
                         type="button"
                         aria-label={`Варіант ${i + 1}`}
                         aria-pressed={c === color}
-                        onClick={() => setColor(surface, c)}
+                        onClick={() => setColor(shown, c)}
                         className={`size-9 overflow-hidden rounded-lg border-2 ${
                           c === color ? "border-accent" : "border-line"
                         }`}

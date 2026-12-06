@@ -2,7 +2,14 @@ import { BadRequestException } from '@nestjs/common';
 
 // Перевірка даних, які вводить адміністратор.
 const CATEGORIES = ['furniture', 'door', 'window', 'decor', 'opening'] as const;
-const SURFACES = ['floor', 'wall', 'ceiling', 'baseboard'] as const;
+const SURFACES = [
+  'floor',
+  'wall',
+  'ceiling',
+  'baseboard',
+  'primer',
+  'putty',
+] as const;
 const UNITS = ['m2', 'roll', 'liter', 'pack', 'piece'] as const;
 
 /** Двері, вікна й отвори стоять у стіні, а не на підлозі. */

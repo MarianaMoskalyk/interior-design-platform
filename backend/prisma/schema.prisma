@@ -34,6 +34,9 @@ enum SurfaceType {
   ceiling
   /// Плінтус: рахується в погонних метрах
   baseboard
+  /// Підготовка під оздоблення стін і стелі при новому ремонті
+  primer
+  putty
 
   @@map("surface_type")
 }
