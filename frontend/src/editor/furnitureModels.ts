@@ -1,4 +1,6 @@
 import { modelOf } from "../store/catalog";
+import { archProfile, archRise, isCurved } from "./arch";
+import type { ArchShape } from "./arch";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { isDoubleDoor } from "./geometry";
@@ -15,6 +17,8 @@ interface Part {
   size: [number, number, number];
   at: [number, number, number]; // центр
   color: string;
+  /** Поворот навколо осі z (у площині стіни), радіани. */
+  turn?: number;
 }
 
 const FABRIC = "#b9ad9d";
@@ -238,10 +242,53 @@ const fallback = (w: number, d: number, h: number): Part[] => [
 ];
 
 /** Лиштва отвору без дверей: тонка рамка по краю, без порога внизу. */
+const TRIM = "#f3efe8";
+
+/** Обрамлення арки: стояки до початку вигину й дуга з коротких планок. */
+function curvedParts(shape: ArchShape, w: number, h: number, wall: number): Part[] {
+  const f = 0.035;
+  const t = wall + 0.015;
+  const spring = h - archRise(shape, w * 100, h * 100) / 100;
+  const parts: Part[] = [-1, 1].map<Part>((s) => ({
+    size: [f, spring, t],
+    at: [(s * (w - f)) / 2, spring / 2, 0],
+    color: TRIM,
+  }));
+  const pts = archProfile(shape, w * 100, h * 100).map((p) => ({ x: p.x / 100, y: p.y / 100 }));
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i];
+    const q = pts[i + 1];
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    const turn = Math.atan2(q.y - p.y, q.x - p.x);
+    // Планка лежить під кривою: зсуваємо її всередину отвору.
+    const nx = Math.sin(turn);
+    const ny = -Math.cos(turn);
+    parts.push({
+      size: [len + 0.01, f, t],
+      at: [(p.x + q.x) / 2 + (nx * f) / 2, (p.y + q.y) / 2 + (ny * f) / 2, 0],
+      color: TRIM,
+      turn,
+    });
+  }
+  return parts;
+}
+
+/** Портал: широке обрамлення з карнизом угорі й цоколями внизу. */
+function portalParts(w: number, h: number, wall: number): Part[] {
+  const f = 0.1;
+  const t = wall + 0.06;
+  return [
+    ...[-1, 1].map<Part>((s) => ({ size: [f, h, t], at: [(s * (w + f)) / 2, h / 2, 0], color: TRIM })),
+    { size: [w + 2 * f, f, t], at: [0, h + f / 2, 0], color: TRIM },
+    { size: [w + 2 * f + 0.12, 0.08, t + 0.05], at: [0, h + f + 0.04, 0], color: TRIM },
+    ...[-1, 1].map<Part>((s) => ({ size: [f + 0.04, 0.18, t + 0.03], at: [(s * (w + f)) / 2, 0.09, 0], color: "#e2dccf" })),
+  ];
+}
+
 function archParts(w: number, h: number, sill: number, wall: number): Part[] {
   const f = 0.035;
   const t = wall + 0.015;
-  const color = "#f3efe8";
+  const color = TRIM;
   const parts: Part[] = [
     ...[-1, 1].map<Part>((s) => ({ size: [f, h, t], at: [(s * (w - f)) / 2, h / 2, 0], color })),
     { size: [w, f, t], at: [0, h - f / 2, 0], color },
@@ -252,7 +299,9 @@ function archParts(w: number, h: number, sill: number, wall: number): Part[] {
 }
 
 /** Рама дверей чи вікна; центр унизу, z = 0 — середина стіни. */
-function openingParts(kind: OpeningKind, w: number, h: number, flip: boolean, wall: number, sill: number): Part[] {
+function openingParts(kind: OpeningKind, w: number, h: number, flip: boolean, wall: number, sill: number, shape: ArchShape): Part[] {
+  if (kind === "opening" && isCurved(shape)) return curvedParts(shape, w, h, wall);
+  if (kind === "opening" && shape === "portal") return portalParts(w, h, wall);
   if (kind === "opening") return archParts(w, h, sill, wall);
   const f = 0.05;
   const t = wall + 0.02;
@@ -283,14 +332,14 @@ function openingParts(kind: OpeningKind, w: number, h: number, flip: boolean, wa
   return frame;
 }
 
-export function openingGeometry(kind: OpeningKind, width: number, height: number, flip: boolean, wall: number, sill = 0) {
+export function openingGeometry(kind: OpeningKind, width: number, height: number, flip: boolean, wall: number, sill = 0, shape: ArchShape = "flat") {
   const low = kind === "opening" && sill > 0;
-  return cached(`${kind}:${width}:${height}:${flip}:${wall}:${low}`, () =>
-    openingParts(kind, width / 100, height / 100, flip, wall, sill),
+  return cached(`${kind}:${width}:${height}:${flip}:${wall}:${low}:${shape}`, () =>
+    openingParts(kind, width / 100, height / 100, flip, wall, sill, shape),
   );
 }
 
-function partGeometry({ shape = "box", size: [w, h, d], at, color }: Part) {
+function partGeometry({ shape = "box", size: [w, h, d], at, color, turn }: Part) {
   let g: THREE.BufferGeometry;
   if (shape === "cylinder") g = new THREE.CylinderGeometry(0.5, 0.5, 1, 24).scale(w, h, d);
   else if (shape === "sphere") g = new THREE.SphereGeometry(0.5, 20, 14).scale(w, h, d);
@@ -299,6 +348,7 @@ function partGeometry({ shape = "box", size: [w, h, d], at, color }: Part) {
     g = new RoundedBoxGeometry(w, h, d, 2, r);
   }
   const flat = g.index ? g.toNonIndexed() : g;
+  if (turn) flat.rotateZ(turn);
   flat.translate(...at);
   const c = new THREE.Color(color);
   const n = flat.getAttribute("position").count;

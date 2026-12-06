@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { holesIn } from "./geometry";
+import { archTop, isCurved } from "./arch";
+import { archOf } from "../store/catalog";
 import type { Opening, RoomShape } from "./geometry";
 import { edgeOf, outline } from "./polygon";
 import type { Point } from "./polygon";
@@ -24,7 +26,8 @@ export function wallGeometry(
   const outStart = along(outer[edge]);
   const outEnd = along(outer[(edge + 1) % outer.length]);
 
-  const pieces: [number, number, number, number][] = []; // від, до (см), низ, верх (м)
+  // від, до (см), низ, верх (м); низ у кінці — для стіни над аркою, де він похилий.
+  const pieces: [number, number, number, number, number?][] = [];
   let from = 0;
   for (const { opening: o, from: a, to: b } of holesIn(
     room,
@@ -34,7 +37,20 @@ export function wallGeometry(
   )) {
     const low = Math.min(H, o.sill / 100);
     const high = Math.min(H, (o.sill + o.height) / 100);
-    pieces.push([from, a, 0, H], [a, b, 0, low], [a, b, high, H]);
+    pieces.push([from, a, 0, H], [a, b, 0, low]);
+    const shape = archOf(o.itemId);
+    if (isCurved(shape)) {
+      // Над аркою стіна йде смужками, низ яких повторює склепіння.
+      const top = archTop(shape, o.width, o.height);
+      const mid = (a + b) / 2;
+      const y = (s: number) => Math.min(H, (o.sill + top(s - mid)) / 100);
+      const steps = 24;
+      for (let i = 0; i < steps; i++) {
+        const s0 = a + ((b - a) * i) / steps;
+        const s1 = a + ((b - a) * (i + 1)) / steps;
+        pieces.push([s0, s1, y(s0), H, y(s1)]);
+      }
+    } else pieces.push([a, b, high, H]);
     from = b;
   }
   pieces.push([from, e.length, 0, H]);
@@ -53,13 +69,13 @@ export function wallGeometry(
       uv.push(...p.uv);
     }
   };
-  for (const [a, b, lo, hi] of pieces) {
-    if (b - a < 0.1 || hi - lo < 0.001) continue;
+  for (const [a, b, lo, hi, loEnd = lo] of pieces) {
+    if (b - a < 0.01 || (hi - lo < 0.001 && hi - loEnd < 0.001)) continue;
     const A = a <= 0.05 ? Math.min(outStart, b) : a;
     const B = b >= e.length - 0.05 ? Math.max(outEnd, A) : b;
     const D = DEPTH_CM;
-    const [i0, i1, i2, i3] = [at(a, 0, lo), at(b, 0, lo), at(b, 0, hi), at(a, 0, hi)];
-    const [o0, o1, o2, o3] = [at(A, D, lo), at(B, D, lo), at(B, D, hi), at(A, D, hi)];
+    const [i0, i1, i2, i3] = [at(a, 0, lo), at(b, 0, loEnd), at(b, 0, hi), at(a, 0, hi)];
+    const [o0, o1, o2, o3] = [at(A, D, lo), at(B, D, loEnd), at(B, D, hi), at(A, D, hi)];
     quad(i0, i1, i2, i3); // у кімнату
     quad(o1, o0, o3, o2); // назовні
     quad(i3, i2, o2, o3); // верх

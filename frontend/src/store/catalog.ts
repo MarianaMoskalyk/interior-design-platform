@@ -1,4 +1,5 @@
 import { api } from "../api/client";
+import { archShapeOf } from "../editor/arch";
 import {
   MATERIALS,
   OBJECTS,
@@ -49,7 +50,9 @@ export const catalog = {
 
 /** Яку модель малювати. Порожній рядок — проста коробка. */
 export function modelOf(itemId: string): string {
-  const item = catalog.objects.find((o) => o.id === itemId);
+  const item =
+    catalog.objects.find((o) => o.id === itemId) ??
+    catalog.openings.find((o) => o.id === itemId);
   // Вбудовані предмети й видалені з каталогу малюємо за їхнім id.
   return item?.model_url === undefined
     ? itemId
@@ -62,6 +65,8 @@ export const isWallItem = (itemId: string) => WALL_MODELS.has(modelOf(itemId));
 export const isCurtains = (itemId: string) => modelOf(itemId) === "curtains";
 /** Висить під стелею: висоту від підлоги задає сама кімната. */
 export const isCeilingItem = (itemId: string) => modelOf(itemId) === "ceiling-lamp";
+/** Форма верху отвору: арка, портал чи прямий. */
+export const archOf = (itemId: string) => archShapeOf(modelOf(itemId));
 
 /** Повертає false, якщо каталог недоступний і лишився попередній. */
 export async function loadCatalog(): Promise<boolean> {

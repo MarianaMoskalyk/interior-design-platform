@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { BASEBOARD_CM } from "../calc/estimate";
 import { isOpeningCategory } from "./catalogData";
-import { isWallItem } from "../store/catalog";
+import { archOf, isWallItem } from "../store/catalog";
 import type { Surface } from "../calc/estimate";
 import { beginAction, endAction } from "../store/history";
 import { useSync } from "../store/projectSync";
@@ -274,7 +274,7 @@ function OpeningItem({
     >
       <group position={[0, 0, -T / 2]}>
         <mesh
-          geometry={openingGeometry(o.kind, o.width, o.height, o.flip, T, o.sill)}
+          geometry={openingGeometry(o.kind, o.width, o.height, o.flip, T, o.sill, archOf(o.itemId))}
           dispose={null}
           castShadow
           {...handlers}

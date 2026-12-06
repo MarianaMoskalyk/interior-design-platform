@@ -40,6 +40,9 @@ export const CATALOG_ITEMS = [
   item('window-wide', 'Вікно широке', 'window', 180, 10, 140),
   item('opening-single', 'Отвір у стіні', 'opening', 90, 10, 210),
   item('opening-wide', 'Широкий прохід', 'opening', 160, 10, 220),
+  item('arch-round', 'Арка кругла', 'opening', 100, 10, 230),
+  item('arch-pointed', 'Арка стрілчаста', 'opening', 100, 10, 240),
+  item('arch-portal', 'Портал', 'opening', 120, 10, 220),
 ];
 
 const material = (

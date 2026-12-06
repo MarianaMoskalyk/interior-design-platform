@@ -110,6 +110,9 @@ export const OPENINGS: CatalogItem[] = [
   { id: "window-wide", name: "Вікно широке", category: "window", width: 180, depth: 10, height: 140 },
   { id: "opening-single", name: "Отвір у стіні", category: "opening", width: 90, depth: 10, height: 210 },
   { id: "opening-wide", name: "Широкий прохід", category: "opening", width: 160, depth: 10, height: 220 },
+  { id: "arch-round", name: "Арка кругла", category: "opening", width: 100, depth: 10, height: 230 },
+  { id: "arch-pointed", name: "Арка стрілчаста", category: "opening", width: 100, depth: 10, height: 240 },
+  { id: "arch-portal", name: "Портал", category: "opening", width: 120, depth: 10, height: 220 },
 ];
 
 const material = (

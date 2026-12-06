@@ -1,3 +1,4 @@
+import { archArea } from "./arch";
 import { useMemo } from "react";
 import { SURFACES, estimateRoom, estimateSurface, isPrep, round2 } from "../calc/estimate";
 import type {
@@ -13,7 +14,7 @@ import { useRoomStore } from "../store/roomStore";
 import { useBuilding } from "../store/useBuilding";
 import type { Opening, Room, Roof, SurfaceMaterial } from "../store/roomStore";
 import { holesIn } from "./geometry";
-import { catalog } from "../store/catalog";
+import { archOf, catalog } from "../store/catalog";
 
 export const findMaterial = (id: string | null) =>
   catalog.materials.find((m) => m.id === id) ?? null;
@@ -33,7 +34,10 @@ function toPrice(s: Chosen): MaterialPrice | null {
 function roomOpenings(room: Room, openings: Opening[], rooms: Room[]) {
   return room.points.flatMap((_, edge) =>
     holesIn(room, edge, openings, rooms).flatMap(({ opening, from, to }) => {
-      const top = Math.min(room.height * 100, opening.sill + opening.height);
+      // Арка: рахуємо справжню площу отвору як прямокутник тієї ж ширини.
+      const shape = archOf(opening.itemId);
+      const tall = shape === "flat" ? opening.height : archArea(shape, opening.width, opening.height) / opening.width;
+      const top = Math.min(room.height * 100, opening.sill + tall);
       const height = top - opening.sill;
       return height > 0
         ? [{ width: to - from, height, sill: opening.sill, edge }]

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as THREE from "three";
-import { catalog } from "../store/catalog";
+import { archOf, catalog } from "../store/catalog";
 import { isOpeningCategory } from "./catalogData";
 import { furnitureGeometry, openingGeometry } from "./furnitureModels";
 
@@ -31,7 +31,7 @@ function render(): Record<string, string> {
   for (const item of [...catalog.objects, ...catalog.openings]) {
     const geometry =
       isOpeningCategory(item.category)
-        ? openingGeometry(item.category, item.width, item.height, false, 0.12)
+        ? openingGeometry(item.category, item.width, item.height, false, 0.12, 0, archOf(item.id))
         : furnitureGeometry(item.id, item.width, item.depth, item.height);
     const mesh = new THREE.Mesh(geometry, material);
     scene.add(mesh);

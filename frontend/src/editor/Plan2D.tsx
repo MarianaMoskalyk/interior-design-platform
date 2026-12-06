@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Maximize, Minus, Plus } from "lucide-react";
 import { beginAction, endAction } from "../store/history";
-import { modelOf } from "../store/catalog";
+import { archOf, modelOf } from "../store/catalog";
 import { activeRoom, useRoomStore } from "../store/roomStore";
 import type { Room } from "../store/roomStore";
 import { IconButton } from "../ui";
@@ -200,8 +200,8 @@ function OpeningSymbol({ o }: { o: Opening }) {
       {o.kind === "window" ? (
         <line x1={-w / 2} x2={w / 2} y1={-WALL / 2} y2={-WALL / 2} {...base} />
       ) : o.kind === "opening" ? (
-        // Прохід — просто розрив стіни; отвір над підлогою — штрихом.
-        o.sill > 0 && (
+        // Прохід — просто розрив стіни; отвір над підлогою чи арка — штрихом.
+        (o.sill > 0 || archOf(o.itemId) !== "flat") && (
           <line
             x1={-w / 2}
             x2={w / 2}
