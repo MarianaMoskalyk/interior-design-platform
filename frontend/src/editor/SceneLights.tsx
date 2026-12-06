@@ -14,6 +14,10 @@ const LAMP_SHADOWS = 4;
 const SUN_ANGLE = (35 * Math.PI) / 180; // наскільки згори падає денне світло
 const SUN_DISTANCE = 4; // м від вікна назовні
 const WARM = "#ffd8a8";
+// Наскільки темна тінь: 1 — повністю, 0 — немає. У кімнаті світло
+// відбивається від стін, тому справжні тіні м'якші.
+const WINDOW_SHADOW_DARKNESS = 0.55;
+const LAMP_SHADOW_DARKNESS = 0.5;
 
 /** Денне світло ззовні крізь вікно; стіни навколо вікна його затуляють. */
 function WindowLight({
@@ -70,6 +74,7 @@ function WindowLight({
       intensity={2.6}
       color="#fffaf0"
       castShadow={shadow}
+      shadow-intensity={WINDOW_SHADOW_DARKNESS}
       shadow-mapSize={[1024, 1024]}
       shadow-bias={-0.0006}
       shadow-normalBias={0.03}
@@ -95,6 +100,7 @@ function LampLight({ o, shadow }: { o: SceneObject; shadow: boolean }) {
       intensity={7}
       decay={2}
       castShadow={shadow}
+      shadow-intensity={LAMP_SHADOW_DARKNESS}
       shadow-mapSize={[512, 512]}
       shadow-bias={-0.002}
       shadow-normalBias={0.03}
