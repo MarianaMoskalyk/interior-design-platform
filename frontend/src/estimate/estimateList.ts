@@ -71,6 +71,12 @@ export function scopeLabel(room: Room, surface: Surface) {
 
 export function buildEstimate(scene: SavedScene): EstimateList {
   const estimate = estimateScene(scene);
+  // Кімнати з однаковими назвами на різних поверхах розрізняємо поверхом.
+  const many = scene.floors.length > 1;
+  const nameOf = (room: Room) => {
+    const floor = scene.floors.find((f) => f.id === room.floor);
+    return many && floor ? `${room.name} (${floor.name})` : room.name;
+  };
   const materials = estimate.rooms.flatMap(({ room, estimate: rows }) =>
     SURFACES.filter(
       (s) =>
@@ -83,7 +89,7 @@ export function buildEstimate(scene: SavedScene): EstimateList {
       const e = rows.surfaces[surface];
       return {
         roomId: room.id,
-        room: room.name,
+        room: nameOf(room),
         surface,
         material: m?.name ?? null,
         unit: m ? UNIT_LABELS[m.unit] : "",
@@ -106,7 +112,7 @@ export function buildEstimate(scene: SavedScene): EstimateList {
   return {
     rooms: estimate.rooms.map(({ room, estimate: e }) => ({
       id: room.id,
-      name: room.name,
+      name: nameOf(room),
       area: e.surfaces.floor.area,
       total: e.total,
     })),

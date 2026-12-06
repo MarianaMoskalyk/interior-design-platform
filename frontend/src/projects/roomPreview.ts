@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { SavedScene } from "../api/projectData";
+import { contentOf } from "../store/floors";
 import { furnitureGeometry, openingGeometry } from "../editor/furnitureModels";
 import { rotationToYaw, toWorld, wallAnchor } from "../editor/geometry";
 import { edgesOf } from "../editor/polygon";
@@ -40,7 +41,8 @@ export function renderRoom(project: SavedScene, scale = 1): string {
     return x;
   };
   try {
-    const { rooms, openings } = project;
+    // На мініатюрі — перший поверх.
+    const { rooms, openings } = contentOf(project, project.floors[0].id);
     scene.add(new THREE.HemisphereLight("#ffffff", "#c9c2b8", 2.2));
     const sun = new THREE.DirectionalLight("#ffffff", 1.6);
     sun.position.set(3, 8, 5);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyProject, parseProject, toInput } from "./projectData";
 import { useRoomStore } from "../store/roomStore";
+import { FIRST_FLOOR, mergeFloors } from "../store/floors";
 
 const json = (v: unknown) => JSON.parse(JSON.stringify(v));
 
@@ -8,12 +9,30 @@ describe("дані проєкту", () => {
   it("сцена не змінюється після збереження й відкриття", () => {
     const s = useRoomStore.getState();
     const back = parseProject(json(toInput(s)));
-    expect(back).toEqual({
-      projectName: s.projectName,
-      rooms: s.rooms,
-      objects: s.objects,
-      openings: s.openings,
-    });
+    expect(back).toEqual({ projectName: s.projectName, ...mergeFloors(s) });
+  });
+
+  it("зберігає кілька поверхів, старі проєкти відкриває як один поверх", () => {
+    const store = useRoomStore.getState();
+    const before = store.rooms.length;
+    store.addFloor();
+    const s = useRoomStore.getState();
+    expect(s.floors).toHaveLength(2);
+    expect(s.rooms).toHaveLength(before);
+    const back = parseProject(json(toInput(s)))!;
+    expect(back.floors).toEqual(s.floors);
+    expect(back.rooms).toHaveLength(before * 2);
+    expect(back).toEqual({ projectName: s.projectName, ...mergeFloors(s) });
+    // Невідомий поверх — дані пошкоджено.
+    const broken = json(toInput(s));
+    broken.scene_data.rooms[0].floor = "nope";
+    expect(parseProject(broken)).toBeNull();
+    // Старий проєкт без поверхів.
+    const old = json(emptyProject());
+    delete old.scene_data.floors;
+    expect(parseProject(old)!.floors).toEqual([FIRST_FLOOR]);
+    useRoomStore.getState().removeFloor(s.activeFloorId);
+    expect(useRoomStore.getState().floors).toEqual([FIRST_FLOOR]);
   });
 
   it("зберігає шари, ділянки й новий ремонт, а старі проєкти відкриває як раніше", () => {

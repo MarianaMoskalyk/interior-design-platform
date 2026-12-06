@@ -12,7 +12,7 @@ import { findMaterial, priceOf, useEstimate } from "./useEstimate";
 export default function CalculationPanel() {
   const scene = useEstimate();
   const room = useRoomStore(activeRoom);
-  const { estimate } = scene.rooms.find((r) => r.room === room)!;
+  const { estimate } = scene.rooms.find((r) => r.room.id === room.id)!;
   const { surfaces } = room;
   // Ґрунтовка й шпаклівка — лише для нового ремонту.
   const shown = SURFACES.filter((s) => estimate.surfaces[s].included);

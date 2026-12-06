@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { ApiError, api } from "../api/client";
 import { parseProject, toInput } from "../api/projectData";
-import type { SavedScene } from "../api/projectData";
+import type { EditorScene, SavedScene } from "../api/projectData";
+import { splitBuilding } from "./floors";
 import { noteAuthError } from "./auth";
 import { loadCatalog } from "./catalog";
 import { resetHistory } from "./history";
@@ -37,23 +38,30 @@ const RETRY_MS = 10_000;
 
 const initial = useRoomStore.getState();
 let projectId: string | null = null; // null — зберігати нікуди
-let saved: SavedScene | null = null; // те, що вже є на сервері
+let saved: EditorScene | null = null; // те, що вже є на сервері
 let opening = 0; // номер відкриття: відповіді старих запитів ігноруємо
 let running: Promise<boolean> | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-const scene = (): SavedScene => {
+const scene = (): EditorScene => {
   const s = useRoomStore.getState();
   return {
     projectName: s.projectName,
+    floors: s.floors,
+    activeFloorId: s.activeFloorId,
+    others: s.others,
     rooms: s.rooms,
     objects: s.objects,
     openings: s.openings,
   };
 };
 
-const same = (a: SavedScene, b: SavedScene) =>
+// Інший поверх — та сама будівля, але простіше зберегти ще раз.
+const same = (a: EditorScene, b: EditorScene) =>
   a.projectName === b.projectName &&
+  a.floors === b.floors &&
+  a.activeFloorId === b.activeFloorId &&
+  a.others === b.others &&
   a.rooms === b.rooms &&
   a.objects === b.objects &&
   a.openings === b.openings;
@@ -134,8 +142,10 @@ export async function saveBeforeLeave(): Promise<boolean> {
   return false;
 }
 
-function show(next: SavedScene) {
+function show({ projectName, ...building }: SavedScene) {
+  const next = splitBuilding(building);
   useRoomStore.setState({
+    projectName,
     ...next,
     selectedId: null,
     part: null,
@@ -205,6 +215,7 @@ export function openLocal() {
   saved = null;
   show({
     projectName: initial.projectName,
+    floors: initial.floors,
     rooms: initial.rooms,
     objects: initial.objects,
     openings: initial.openings,

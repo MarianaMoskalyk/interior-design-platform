@@ -203,6 +203,22 @@ function Walls({ onGrab }: { onGrab?: GrabWall }) {
   ));
 }
 
+/** Контур поверху нижче: по ньому зручно ставити стіни нового поверху. */
+function FloorBelow({ scale }: { scale: number }) {
+  const rooms = useRoomStore((s) => {
+    const at = s.floors.findIndex((f) => f.id === s.activeFloorId);
+    return at > 0 ? s.others[s.floors[at - 1].id]?.rooms : undefined;
+  });
+  if (!rooms) return null;
+  return (
+    <g pointerEvents="none" fill="none" stroke="#a6abc0" strokeWidth={1.5 / scale}>
+      {rooms.map((r) => (
+        <path key={r.id} d={path(r.points)} strokeDasharray={`${6 / scale} ${4 / scale}`} />
+      ))}
+    </g>
+  );
+}
+
 function RoomAndObjects({
   onGrab,
   onGrabWall,
@@ -804,6 +820,7 @@ export default function Plan2D() {
                     />
                   ),
               )}
+              <FloorBelow scale={v.scale} />
               <RoomAndObjects
                 onGrab={measuring ? undefined : onGrab}
                 onGrabWall={

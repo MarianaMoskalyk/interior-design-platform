@@ -25,6 +25,8 @@ import { edgeOf, innerPoint } from "../editor/polygon";
 import * as edit from "../editor/roomEdit";
 import type { Edited, Layout } from "../editor/roomEdit";
 import { DEFAULT_COATS, FULL_WORK } from "../calc/estimate";
+import { FIRST_FLOOR, MAX_FLOORS, switchFloor } from "./floors";
+import type { FloorSlice } from "./floors";
 import type { Renovation, Surface, SurfaceWork } from "../calc/estimate";
 import { OBJECTS, OPENINGS, isOpeningCategory } from "../editor/catalogData";
 import { catalog, isCeilingItem, isCurtains, isWallItem } from "./catalog";
@@ -63,12 +65,11 @@ export interface RoomPart {
   index: number;
 }
 
-/** Частина стану, яку зберігаємо й можемо скасувати. */
-export interface SceneSlice {
-  rooms: Room[];
-  objects: SceneObject[];
-  openings: Opening[];
-}
+/**
+ * Частина стану, яку зберігаємо й можемо скасувати. rooms, objects і
+ * openings — поточний поверх, решта поверхів — в others.
+ */
+export type SceneSlice = FloorSlice<Room>;
 
 export interface RoomStore extends SceneSlice {
   projectName: string;
@@ -97,6 +98,11 @@ export interface RoomStore extends SceneSlice {
   addRoom: (room: Pick<Room, "name" | "points" | "height">) => boolean;
   renameRoom: (id: string, name: string) => void;
   removeRoom: (id: string) => void;
+  setActiveFloor: (id: string) => void;
+  /** Новий поверх угорі з обрисами кімнат поточного. */
+  addFloor: () => void;
+  renameFloor: (id: string, name: string) => void;
+  removeFloor: (id: string) => void;
   /** Точка плану в см; без неї елемент стає на вільне місце. */
   addItem: (item: CatalogItem, at?: { x: number; y: number }) => void;
   updateObject: (
@@ -304,6 +310,7 @@ const START_ROOM: Room = {
   points: rectangle(0, 0, 600, 450),
   surfaces: makeSurfaces("laminate", "wall-paint", "ceiling-paint"),
   renovation: "refresh",
+  floor: FIRST_FLOOR.id,
 };
 const startOpening = (itemId: string, edge: number, offset: number) =>
   makeOpening(byId(itemId), { roomId: START_ROOM.id, edge, offset }, START_ROOM);
@@ -332,6 +339,9 @@ const withSurface = (
 
 export const useRoomStore = create<RoomStore>((set, get) => ({
   projectName: "Вітальня",
+  floors: [FIRST_FLOOR],
+  activeFloorId: FIRST_FLOOR.id,
+  others: {},
   rooms: [START_ROOM],
   objects: [
     makeObject(byId("rug"), 300, 210),
@@ -375,12 +385,13 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     })),
 
   editRooms: (change) => {
-    const { rooms, objects, openings } = get();
+    const { rooms, objects, openings, activeFloorId: floor } = get();
     const { layout, error } = change({ rooms, objects, openings });
     if (layout)
       // Нова висота стелі — люстри піднімаються чи опускаються з нею.
       set({
         ...layout,
+        rooms: layout.rooms.map((r) => (r.floor === floor ? r : { ...r, floor })),
         objects: layout.objects.map((o) => toCeiling(o, layout.rooms)),
         notice: null,
       });
@@ -414,6 +425,79 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       selectedId: null,
       activeRoomId: activeRoom(s).id,
     }));
+  },
+
+  setActiveFloor: (id) =>
+    set((s) => {
+      const next = switchFloor(s, id);
+      if (next === s) return {};
+      return {
+        ...next,
+        activeRoomId: next.rooms[0]?.id ?? "",
+        part: null,
+        selectedId: null,
+        notice: null,
+      };
+    }),
+
+  addFloor: () =>
+    set((s) => {
+      if (s.floors.length >= MAX_FLOORS)
+        return { notice: `Можна додати не більше ${MAX_FLOORS} поверхів` };
+      const floor = {
+        id: crypto.randomUUID(),
+        name: `Поверх ${s.floors.length + 1}`,
+      };
+      // Стіни нового поверху стоять над стінами поточного.
+      const rooms: Room[] = s.rooms.map((r) => ({
+        id: crypto.randomUUID(),
+        name: r.name,
+        height: r.height,
+        points: r.points,
+        floor: floor.id,
+        surfaces: makeSurfaces(),
+        renovation: "refresh",
+      }));
+      return {
+        floors: [...s.floors, floor],
+        activeFloorId: floor.id,
+        others: {
+          ...s.others,
+          [s.activeFloorId]: {
+            rooms: s.rooms,
+            objects: s.objects,
+            openings: s.openings,
+          },
+        },
+        rooms,
+        objects: [],
+        openings: [],
+        activeRoomId: rooms[0].id,
+        part: null,
+        selectedId: null,
+        notice: null,
+      };
+    }),
+
+  renameFloor: (id, name) =>
+    set((s) => ({
+      floors: s.floors.map((f) => (f.id === id ? { ...f, name } : f)),
+    })),
+
+  removeFloor: (id) => {
+    const { floors, activeFloorId, setActiveFloor } = get();
+    const at = floors.findIndex((f) => f.id === id);
+    if (at < 0) return;
+    if (floors.length === 1) {
+      set({ notice: "Останній поверх видалити не можна" });
+      return;
+    }
+    // Поточний поверх спершу міняємо на сусідній.
+    if (id === activeFloorId) setActiveFloor(floors[at === 0 ? 1 : at - 1].id);
+    set((s) => {
+      const { [id]: _gone, ...others } = s.others;
+      return { floors: s.floors.filter((f) => f.id !== id), others };
+    });
   },
 
   addItem: (item, at) => {

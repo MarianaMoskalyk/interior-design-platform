@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { SURFACES, estimateRoom, isPrep, round2 } from "../calc/estimate";
 import type { Estimate, MaterialPrice, Surface, SurfaceWork } from "../calc/estimate";
-import { useRoomStore } from "../store/roomStore";
+import { useBuilding } from "../store/useBuilding";
 import type {
   Opening,
   Room,
@@ -90,7 +90,6 @@ export function estimateScene({
 
 /** Кошторис, що оновлюється одразу після зміни кімнат чи матеріалів. */
 export function useEstimate() {
-  const rooms = useRoomStore((s) => s.rooms);
-  const openings = useRoomStore((s) => s.openings);
+  const { rooms, openings } = useBuilding();
   return useMemo(() => estimateScene({ rooms, openings }), [rooms, openings]);
 }

@@ -37,8 +37,9 @@ export function describeRoom({ scene_data: scene, materials }: RoomForAi) {
   for (const r of scene.rooms) {
     const area = Math.round(Math.abs(signedArea(r.points)) / 100) / 100;
     const inside = scene.objects.filter(
-      (o) => distance(r.points, o) === 0,
+      (o) => o.floor === r.floor && distance(r.points, o) === 0,
     );
+    const floor = scene.floors?.find((f) => f.id === r.floor);
     const objects = inside.slice(0, left);
     left -= objects.length;
     const openings = scene.openings
@@ -47,7 +48,7 @@ export function describeRoom({ scene_data: scene, materials }: RoomForAi) {
     const chosen = materials.filter((m) => m.room_id === r.id);
     lines.push(
       '',
-      `Кімната «${r.name}»: площа ${area} м², висота ${r.height} м.`,
+      `Кімната «${r.name}»${floor && scene.floors!.length > 1 ? ` (${floor.name})` : ''}: площа ${area} м², висота ${r.height} м.`,
       `Кути: ${r.points.map((p) => `(${p.x}; ${p.y})`).join(', ')}.`,
       'Двері, вікна й отвори:',
       ...openings.map(

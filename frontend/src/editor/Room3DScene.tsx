@@ -25,6 +25,7 @@ import { IconButton } from "../ui";
 import { WALL_THICKNESS as T, flatGeometry, wallGeometry } from "./wallGeometry";
 import { furnitureGeometry, lampOf, openingGeometry } from "./furnitureModels";
 import { SceneLights } from "./SceneLights";
+import { LowerFloors } from "./LowerFloors";
 import { SEVERITY_COLOR, useSeverity } from "./useIssues";
 import type { Severity } from "./useIssues";
 import { modifiers } from "./shortcuts";
@@ -773,6 +774,7 @@ export default function Room3DScene() {
       >
         <color attach="background" args={["#ecedf5"]} />
         <SceneLights />
+        <LowerFloors />
         {rooms.map((r) => (
           <RoomItem key={r.id} room={r} onPick={pick} />
         ))}

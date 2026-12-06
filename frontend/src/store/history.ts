@@ -14,12 +14,18 @@ const snapshot = (s: SceneSlice): SceneSlice => ({
   rooms: s.rooms,
   objects: s.objects,
   openings: s.openings,
+  floors: s.floors,
+  activeFloorId: s.activeFloorId,
+  others: s.others,
 });
 
 const sameRefs = (a: SceneSlice, b: SceneSlice) =>
   a.rooms === b.rooms &&
   a.objects === b.objects &&
-  a.openings === b.openings;
+  a.openings === b.openings &&
+  a.floors === b.floors &&
+  a.activeFloorId === b.activeFloorId &&
+  a.others === b.others;
 
 const sameValue = (a: SceneSlice, b: SceneSlice) =>
   JSON.stringify(snapshot(a)) === JSON.stringify(snapshot(b));
@@ -67,7 +73,7 @@ function restore(target: SceneSlice) {
     selectedId: exists ? selectedId : null,
     activeRoomId: target.rooms.some((r) => r.id === activeRoomId)
       ? activeRoomId
-      : target.rooms[0].id,
+      : (target.rooms[0]?.id ?? ""),
     part: null, // номери стін могли змінитися
     notice: null,
   });

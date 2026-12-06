@@ -16,6 +16,7 @@ import { saveBeforeLeave, saveProject, useSync } from "../store/projectSync";
 import type { SaveStatus } from "../store/projectSync";
 import { useRoomStore } from "../store/roomStore";
 import ShareDialog from "../share/ShareDialog";
+import FloorSwitcher from "./FloorSwitcher";
 import { Button, IconButton, Logo, Segmented } from "../ui";
 
 export type ViewMode = "2d" | "3d";
@@ -159,6 +160,7 @@ export default function TopBar({
             { value: "3d", label: "3D" },
           ]}
         />
+        <FloorSwitcher />
       </div>
 
       <div className="flex items-center justify-end gap-2">

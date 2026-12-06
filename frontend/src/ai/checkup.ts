@@ -3,6 +3,7 @@ import type { SavedScene } from "../api/projectData";
 import { SURFACE_LABELS } from "../editor/catalogData";
 import { ownerRoom, roomArea } from "../editor/geometry";
 import { findIssues } from "../editor/validation";
+import { contentOf } from "../store/floors";
 import type { EstimateList } from "../estimate/estimateList";
 
 export interface Finding {
@@ -38,11 +39,15 @@ const MAX = 12;
 
 /** Що варто виправити: спершу помилки, потім поради. */
 export function checkProject(scene: SavedScene, e: EstimateList): Finding[] {
-  const found: Finding[] = findIssues(
-    scene.rooms,
-    scene.objects,
-    scene.openings,
-  ).map((i) => ({ severity: i.severity, text: i.message }));
+  // Кожен поверх перевіряємо окремо: меблі різних поверхів не заважають.
+  const found: Finding[] = scene.floors.flatMap((f) => {
+    const c = contentOf(scene, f.id);
+    const prefix = scene.floors.length > 1 ? `${f.name}: ` : "";
+    return findIssues(c.rooms, c.objects, c.openings).map((i) => ({
+      severity: i.severity,
+      text: prefix + i.message,
+    }));
+  });
 
   const many = scene.rooms.length > 1;
   const where = (room: string) => (many ? ` («${room}»)` : "");
@@ -60,8 +65,10 @@ export function checkProject(scene: SavedScene, e: EstimateList): Finding[] {
       });
   }
 
+  const sameFloor = (o: { floor?: string }) =>
+    scene.rooms.filter((x) => x.floor === o.floor);
   const empty = scene.rooms.filter(
-    (r) => !scene.objects.some((o) => ownerRoom(scene.rooms, o).id === r.id),
+    (r) => !scene.objects.some((o) => ownerRoom(sameFloor(o), o).id === r.id),
   );
   if (empty.length && scene.objects.length)
     found.push({

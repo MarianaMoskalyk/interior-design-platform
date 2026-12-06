@@ -4,6 +4,7 @@ import { TriangleAlert } from "lucide-react";
 import SceneView from "../editor/SceneView";
 import { roomsText } from "../editor/format";
 import { useRoomStore } from "../store/roomStore";
+import { useBuilding } from "../store/useBuilding";
 import { closeProject, openShared, useSync } from "../store/projectSync";
 import { EstimateTables, Warning } from "../estimate/EstimateTables";
 import { buildEstimate } from "../estimate/estimateList";
@@ -72,14 +73,12 @@ export default function SharedPage() {
 
 function View() {
   const projectName = useRoomStore((s) => s.projectName);
-  const rooms = useRoomStore((s) => s.rooms);
-  const objects = useRoomStore((s) => s.objects);
-  const openings = useRoomStore((s) => s.openings);
+  const building = useBuilding();
+  const { rooms } = building;
   const notice = useRoomStore((s) => s.notice);
   const estimate = useMemo(
-    () =>
-      buildEstimate({ projectName, rooms, objects, openings }),
-    [projectName, rooms, objects, openings],
+    () => buildEstimate({ projectName, ...building }),
+    [projectName, building],
   );
   return (
     <div className="h-full overflow-y-auto bg-surface text-ink font-sans">

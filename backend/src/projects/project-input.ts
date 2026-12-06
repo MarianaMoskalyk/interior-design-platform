@@ -126,7 +126,32 @@ function parseWork(value: unknown, edges: number) {
   return work;
 }
 
-function parseRoom(value: unknown) {
+const MAX_FLOORS = 6;
+
+/** Поверхи знизу вгору; без списку — один поверх, як у старих проєктах. */
+function parseFloors(value: unknown) {
+  if (value === undefined) return undefined;
+  const raw = list(value, 'Поверхи');
+  if (!raw.length || raw.length > MAX_FLOORS)
+    fail(`Поверхів має бути від 1 до ${MAX_FLOORS}`);
+  const floors = raw.map((f) => {
+    const r = record(f, 'Поверх');
+    return { id: id(r.id, 'Поверх'), name: text(r.name, 'Назва поверху', 30) };
+  });
+  noRepeats(floors.map((f) => f.id), 'Поверхи');
+  return floors;
+}
+type Floor = { id: string; name: string };
+
+/** Поверх кімнати чи об’єкта; без позначки — перший. */
+function floorOf(value: unknown, floors: Floor[] | undefined) {
+  if (value === undefined) return floors?.[0].id;
+  const floor = id(value, 'Поверх');
+  if (!floors?.some((f) => f.id === floor)) fail('Немає такого поверху');
+  return floor;
+}
+
+function parseRoom(value: unknown, floors: Floor[] | undefined) {
   const r = record(value, 'Кімната');
   if (!Array.isArray(r.points) || r.points.length > LIMITS.points)
     fail(`Кутів у кімнаті має бути від 3 до ${LIMITS.points}`);
@@ -149,31 +174,42 @@ function parseRoom(value: unknown) {
     points,
     colors: parseColors(r.colors),
     work: parseWork(r.work, points.length),
+    ...(floors && { floor: floorOf(r.floor, floors) }),
   };
 }
 type Room = ReturnType<typeof parseRoom>;
 
-function parseRooms(value: unknown) {
+function parseRooms(value: unknown, floors: Floor[] | undefined) {
   const raw = list(value, 'Кімнати');
-  if (!raw.length || raw.length > LIMITS.rooms)
-    fail(`Кімнат має бути від 1 до ${LIMITS.rooms}`);
-  const rooms = raw.map(parseRoom);
+  if (raw.length > LIMITS.rooms * MAX_FLOORS) fail('Забагато кімнат');
+  const rooms = raw.map((r) => parseRoom(r, floors));
   noRepeats(rooms.map((r) => r.id), 'Кімнати');
-  const b = bounds(rooms);
-  if (Math.max(b.maxX - b.minX, b.maxY - b.minY) > LIMITS.planMax + EPS)
-    fail(`План має бути не більший за ${LIMITS.planMax / 100} м`);
-  for (let i = 0; i < rooms.length; i++)
-    for (let j = i + 1; j < rooms.length; j++)
-      if (roomsGap(rooms[i].points, rooms[j].points) < LIMITS.gap - 0.5)
-        fail(`«${rooms[i].name}» і «${rooms[j].name}» стоять занадто близько`);
+  // Кожен поверх — окремий план.
+  for (const floor of floors ?? [undefined]) {
+    const own = rooms.filter((r) => r.floor === floor?.id);
+    if (!own.length || own.length > LIMITS.rooms)
+      fail(`Кімнат на поверсі має бути від 1 до ${LIMITS.rooms}`);
+    const b = bounds(own);
+    if (Math.max(b.maxX - b.minX, b.maxY - b.minY) > LIMITS.planMax + EPS)
+      fail(`План має бути не більший за ${LIMITS.planMax / 100} м`);
+    for (let i = 0; i < own.length; i++)
+      for (let j = i + 1; j < own.length; j++)
+        if (roomsGap(own[i].points, own[j].points) < LIMITS.gap - 0.5)
+          fail(`«${own[i].name}» і «${own[j].name}» стоять занадто близько`);
+  }
   return rooms;
 }
 
-function sceneObject(value: unknown, rooms: Room[]) {
+function sceneObject(value: unknown, rooms: Room[], floors: Floor[] | undefined) {
   const o = record(value, 'Об’єкт');
   const x = number(o.x, 'Положення X', -COORD_MAX, COORD_MAX);
   const y = number(o.y, 'Положення Y', -COORD_MAX, COORD_MAX);
-  if (!rooms.some((r) => distance(r.points, { x, y }) <= 1))
+  const floor = floorOf(o.floor, floors);
+  if (
+    !rooms.some(
+      (r) => r.floor === floor && distance(r.points, { x, y }) <= 1,
+    )
+  )
     fail('Об’єкт стоїть поза кімнатами');
   return {
     id: id(o.id, 'Об’єкт'),
@@ -189,6 +225,7 @@ function sceneObject(value: unknown, rooms: Room[]) {
     ...(o.elevation !== undefined && {
       elevation: number(o.elevation, 'Висота від підлоги', 0, 2000),
     }),
+    ...(floor !== undefined && { floor }),
   };
 }
 
@@ -243,9 +280,10 @@ export function parseProjectInput(body: unknown) {
   const scene = record(b.scene_data, 'Сцена');
   if (scene.version !== 2)
     fail('Сцена: інша версія. Оновіть сторінку редактора');
-  const rooms = parseRooms(scene.rooms);
+  const floors = parseFloors(scene.floors);
+  const rooms = parseRooms(scene.rooms, floors);
   const objects = list(scene.objects, 'Об’єкти').map((o) =>
-    sceneObject(o, rooms),
+    sceneObject(o, rooms, floors),
   );
   const openings = list(scene.openings, 'Прорізи').map((o) =>
     opening(o, rooms),
@@ -261,14 +299,21 @@ export function parseProjectInput(body: unknown) {
     fail('Матеріал: немає такої кімнати');
 
   // Габарити рахуємо самі, щоб вони завжди відповідали кімнатам.
-  const size = bounds(rooms);
+  const ground = rooms.filter((r) => r.floor === floors?.[0].id);
+  const size = bounds(ground);
   const metres = (cm: number) => Math.round(cm) / 100;
   return {
     name: text(b.name, 'Назва проєкту', 100),
     room_length: metres(size.maxX - size.minX),
     room_width: metres(size.maxY - size.minY),
-    room_height: Math.max(...rooms.map((r) => r.height)),
-    scene_data: { version: 2 as const, rooms, objects, openings },
+    room_height: Math.max(...ground.map((r) => r.height)),
+    scene_data: {
+      version: 2 as const,
+      ...(floors && { floors }),
+      rooms,
+      objects,
+      openings,
+    },
     materials,
   };
 }

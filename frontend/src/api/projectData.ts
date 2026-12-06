@@ -6,6 +6,8 @@ import { ROOM_MAX, ROOM_MIN } from "../editor/roomValidation";
 import { DEFAULT_COATS, FINISHES, MAX_COATS, SURFACES, isPrep } from "../calc/estimate";
 import { catalog } from "../store/catalog";
 import type { FinishSurface, Surface } from "../calc/estimate";
+import { FIRST_FLOOR, MAX_FLOORS, contentOf, mergeFloors } from "../store/floors";
+import type { Building, Floor } from "../store/floors";
 import type { Room, SceneSlice, SurfaceMaterial } from "../store/roomStore";
 
 // Перетворення між станом редактора й даними API.
@@ -44,6 +46,8 @@ export interface ProjectInput {
   /** Габарити плану сервер рахує сам. */
   scene_data: {
     version: 2;
+    /** Поверхи знизу вгору; у старих проєктах їх немає — один поверх. */
+    floors?: Floor[];
     rooms: (RoomShape & {
       colors: Record<FinishSurface, string>;
       work?: SavedWork;
@@ -66,15 +70,23 @@ export interface ProjectDto {
   updated_at: string;
 }
 
-export interface SavedScene extends SceneSlice {
+/** Увесь будинок: кімнати й меблі позначені поверхом. */
+export interface SavedScene extends Building<Room> {
   projectName: string;
 }
 
-export function toInput(s: SavedScene): ProjectInput {
+/** Стан редактора: поточний поверх окремо від решти. */
+export interface EditorScene extends SceneSlice {
+  projectName: string;
+}
+
+export function toInput(scene: SavedScene | EditorScene): ProjectInput {
+  const s = "others" in scene ? mergeFloors(scene) : scene;
   return {
-    name: s.projectName,
+    name: scene.projectName,
     scene_data: {
       version: 2,
+      floors: s.floors,
       rooms: s.rooms.map(({ surfaces, renovation: _r, ...room }, i) => ({
         ...room,
         work: workOf(s.rooms[i]),
@@ -125,7 +137,8 @@ const isObject = (v: unknown): v is SceneObject =>
   isSize(v.width) &&
   isSize(v.depth) &&
   isSize(v.height) &&
-  (v.elevation === undefined || isNumber(v.elevation, 0, 2000));
+  (v.elevation === undefined || isNumber(v.elevation, 0, 2000)) &&
+  (v.floor === undefined || isText(v.floor));
 
 const isOpening = (v: unknown): v is Opening =>
   isRecord(v) &&
@@ -190,9 +203,35 @@ function parseRoom(v: unknown): Room | null {
       area,
     };
   }
+  if (v.floor !== undefined && !isText(v.floor)) return null;
   const { id, name, height, points } = v;
   const renovation = work.renovation === "new" ? "new" : "refresh";
-  return { id, name, height, points, surfaces, renovation };
+  return {
+    id,
+    name,
+    height,
+    points,
+    surfaces,
+    renovation,
+    ...(v.floor !== undefined && { floor: v.floor }),
+  };
+}
+
+const isFloor = (v: unknown): v is Floor =>
+  isRecord(v) && isText(v.id) && isText(v.name);
+
+/** Поверхи проєкту; null — список пошкоджено. */
+function parseFloors(v: unknown): Floor[] | null {
+  if (v === undefined) return [FIRST_FLOOR];
+  if (
+    !Array.isArray(v) ||
+    v.length < 1 ||
+    v.length > MAX_FLOORS ||
+    !v.every(isFloor) ||
+    new Set(v.map((f) => f.id)).size !== v.length
+  )
+    return null;
+  return v.map(({ id, name }) => ({ id, name }));
 }
 
 /** null — дані пошкоджено, відкривати такий проєкт не можна. */
@@ -210,14 +249,34 @@ export function parseProject(raw: unknown): SavedScene | null {
     !Array.isArray(raw.materials)
   )
     return null;
-  const { objects, openings } = scene;
+  const floors = parseFloors(scene.floors);
+  if (!floors) return null;
+  const known = new Set(floors.map((f) => f.id));
+  // Без позначки — перший поверх; далі всюди позначка є.
+  const onFloor = <T extends { floor?: string }>(x: T): T | null => {
+    const floor = x.floor ?? floors[0].id;
+    return known.has(floor) ? { ...x, floor } : null;
+  };
+  const objects: SceneObject[] = [];
+  for (const o of scene.objects) {
+    const placed = onFloor(o);
+    if (!placed) return null;
+    objects.push(placed);
+  }
+  const { openings } = scene;
   const rooms: Room[] = [];
   for (const r of scene.rooms as unknown[]) {
-    const room = parseRoom(r);
+    const parsed = parseRoom(r);
+    const room = parsed && onFloor(parsed);
     if (!room) return null;
     rooms.push(room);
   }
-  if (roomsProblem(rooms)) return null;
+  const building = { floors, rooms, objects, openings };
+  // Кімнати не перетинаються лише в межах свого поверху.
+  for (const f of floors) {
+    const own = contentOf(building, f.id).rooms;
+    if (own.length === 0 || roomsProblem(own)) return null;
+  }
   const repeats = (list: { id: string }[]) =>
     new Set(list.map((x) => x.id)).size !== list.length;
   if (repeats(rooms) || repeats([...objects, ...openings])) return null;
@@ -238,7 +297,7 @@ export function parseProject(raw: unknown): SavedScene | null {
         catalog.materials.find((x) => x.id === m.material_id)?.colors[0] ??
         NO_COLOR;
   }
-  return { projectName: raw.name, rooms, objects, openings };
+  return { projectName: raw.name, floors, rooms, objects, openings };
 }
 
 /** Порожня кімната з дверима для нового проєкту. */

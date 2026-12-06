@@ -24,6 +24,8 @@ export interface RoomShape {
   name: string;
   points: Point[];
   height: number; // м
+  /** Поверх; без нього — перший. */
+  floor?: string;
 }
 
 export interface SceneObject {
@@ -38,6 +40,8 @@ export interface SceneObject {
   height: number; // см
   /** Висота низу над підлогою, см; є лише в настінних (картина, штори). */
   elevation?: number;
+  /** Поверх; без нього — перший. */
+  floor?: string;
 }
 
 /** Низ і верх об'єкта над підлогою, см. */
@@ -256,7 +260,8 @@ export function holesIn(
       if (opening.edge !== edge) continue;
     } else {
       const other = rooms.find((r) => r.id === opening.roomId);
-      if (!other) continue;
+      // Стіна над чи під дверима — вже інший поверх.
+      if (!other || other.floor !== room.floor) continue;
       const f = edgeOf(other.points, opening.edge);
       if (e.tx * f.tx + e.ty * f.ty > -0.9995) continue;
       const x = f.a.x + f.tx * opening.offset - e.a.x;

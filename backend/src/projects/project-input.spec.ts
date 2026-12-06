@@ -156,3 +156,58 @@ describe('parseProjectInput', () => {
     expect(() => parseProjectInput(body)).toThrow();
   });
 });
+
+describe('поверхи', () => {
+  const twoFloors = () => {
+    const p: any = validProject();
+    p.scene_data.floors = [
+      { id: 'f1', name: 'Поверх 1' },
+      { id: 'f2', name: 'Поверх 2' },
+    ];
+    for (const r of p.scene_data.rooms) r.floor = 'f1';
+    for (const o of p.scene_data.objects) o.floor = 'f1';
+    // Кімната другого поверху стоїть над першою.
+    p.scene_data.rooms.push({ ...p.scene_data.rooms[0], id: 'up', floor: 'f2' });
+    return p;
+  };
+
+  it('кімнати різних поверхів можуть стояти одна над одною', () => {
+    const out = parseProjectInput(twoFloors());
+    expect(out.scene_data.floors).toHaveLength(2);
+    expect(out.scene_data.rooms.map((r) => r.floor)).toEqual(['f1', 'f2']);
+    expect(out.scene_data.objects.every((o) => o.floor === 'f1')).toBe(true);
+  });
+
+  it('без позначки кімната й об’єкт — на першому поверсі', () => {
+    const p = twoFloors();
+    delete p.scene_data.rooms[0].floor;
+    delete p.scene_data.objects[0].floor;
+    const out = parseProjectInput(p);
+    expect(out.scene_data.rooms[0].floor).toBe('f1');
+    expect(out.scene_data.objects[0].floor).toBe('f1');
+  });
+
+  it.each<[string, (p: any) => void]>([
+    ['невідомий поверх', (p) => (p.scene_data.rooms[1].floor = 'x')],
+    ['поверх без кімнат', (p) => p.scene_data.floors.push({ id: 'f3', name: 'Поверх 3' })],
+    [
+      'сім поверхів',
+      (p) => {
+        p.scene_data.floors = Array.from({ length: 7 }, (_, i) => ({ id: `f${i + 1}`, name: 'П' }));
+      },
+    ],
+    ['повтор поверху', (p) => (p.scene_data.floors[1].id = 'f1')],
+    ['порожня назва поверху', (p) => (p.scene_data.floors[0].name = ' ')],
+    [
+      'об’єкт поза кімнатами свого поверху',
+      (p) => {
+        p.scene_data.rooms[1].points = rect(700, 0, 300, 300);
+        p.scene_data.objects[0].floor = 'f2';
+      },
+    ],
+  ])('відхиляє: %s', (_, change) => {
+    const p = twoFloors();
+    change(p);
+    expect(() => parseProjectInput(p)).toThrow();
+  });
+});
