@@ -6,6 +6,7 @@ import {
   Moon,
   MousePointer2,
   Move,
+  PenLine,
   RotateCw,
   Ruler,
   Trash2,
@@ -34,8 +35,8 @@ export default function Toolbar({ view }: { view: ViewMode }) {
   const toggleSnap = useRoomStore((s) => s.toggleSnap);
   const plan = view === "2d";
   // Інструменти іншого режиму поводяться як звичайний вибір.
-  const current =
-    plan === (tool === "measure") || tool === "select" ? tool : "select";
+  const planTool = tool === "measure" || tool === "draw";
+  const current = plan === planTool || tool === "select" ? tool : "select";
   return (
     <div
       role="toolbar"
@@ -46,9 +47,14 @@ export default function Toolbar({ view }: { view: ViewMode }) {
         <MousePointer2 size={18} />
       </IconButton>
       {plan ? (
-        <IconButton label="Лінійка (L)" active={current === "measure"} onClick={() => setTool("measure")}>
-          <Ruler size={18} />
-        </IconButton>
+        <>
+          <IconButton label="Малювати стіни (D)" active={current === "draw"} onClick={() => setTool("draw")}>
+            <PenLine size={18} />
+          </IconButton>
+          <IconButton label="Лінійка (L)" active={current === "measure"} onClick={() => setTool("measure")}>
+            <Ruler size={18} />
+          </IconButton>
+        </>
       ) : (
         <>
           <IconButton label="Перемістити (M)" active={current === "move"} onClick={() => setTool("move")}>

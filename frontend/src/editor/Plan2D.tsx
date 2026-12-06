@@ -37,6 +37,70 @@ import {
   splitWall,
 } from "./roomEdit";
 import type { Layout } from "./roomEdit";
+import { closesDraft, snapDrawPoint } from "./drawWalls";
+
+/** Кімната, яку малюють: кути, стіни з довжинами й стіна до вказівника. */
+function DraftLayer({ hover, scale }: { hover: Point | null; scale: number }) {
+  const draft = useRoomStore((s) => s.draft);
+  if (!draft.length && !hover) return null;
+  const pts = hover ? [...draft, hover] : draft;
+  const closing = hover !== null && closesDraft(hover, draft);
+  const px = (n: number) => n / scale;
+  return (
+    <g pointerEvents="none">
+      {draft.length >= 2 && (
+        <polygon
+          points={draft.map((p) => `${p.x},${p.y}`).join(" ")}
+          fill={ACCENT}
+          fillOpacity={closing ? 0.14 : 0.06}
+          stroke="none"
+        />
+      )}
+      <polyline
+        points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
+        fill="none"
+        stroke={ACCENT}
+        strokeWidth={px(3)}
+        strokeLinejoin="round"
+      />
+      {pts.slice(1).map((b, i) => {
+        const a = pts[i];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (len < 1) return null;
+        return (
+          <text
+            key={i}
+            x={(a.x + b.x) / 2}
+            y={(a.y + b.y) / 2 - px(6)}
+            fontSize={px(12)}
+            fontWeight={600}
+            textAnchor="middle"
+            fill={ACCENT}
+            stroke="#fff"
+            strokeWidth={px(3)}
+            paintOrder="stroke"
+          >
+            {num2(len / 100)} м
+          </text>
+        );
+      })}
+      {draft.map((p, i) => (
+        <circle
+          key={i}
+          cx={p.x}
+          cy={p.y}
+          r={px(i === 0 && closing ? 9 : 5)}
+          fill={i === 0 ? ACCENT : "#fff"}
+          stroke={ACCENT}
+          strokeWidth={px(2)}
+        />
+      ))}
+      {hover && !closing && (
+        <circle cx={hover.x} cy={hover.y} r={px(4)} fill={ACCENT} />
+      )}
+    </g>
+  );
+}
 
 const WALL = 12; // товщина стіни на плані, см
 const RULER = 24; // товщина лінійки, px
@@ -499,6 +563,8 @@ export default function Plan2D() {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [custom, setCustom] = useState<{ key: string; view: View } | null>(null);
   const [measure, setMeasure] = useState<{ a: Point; b: Point } | null>(null);
+  const [hover, setHover] = useState<Point | null>(null);
+  const drawing = tool === "draw";
   // Масштаб підбираємо під план лише на вимогу, щоб він не стрибав під час руху стін.
   const [fitTurn, setFitTurn] = useState(0);
   const drag = useRef<
@@ -678,8 +744,14 @@ export default function Plan2D() {
     );
   };
 
+  /** Куди стане кут, якщо клацнути в цьому місці. */
+  const drawAt = (e: { clientX: number; clientY: number; shiftKey: boolean }) => {
+    const s = useRoomStore.getState();
+    return snapDrawPoint(local(e), s.draft, s.rooms, v!.scale, e.shiftKey || !s.snap);
+  };
+
   const onDouble = (e: React.MouseEvent) => {
-    if (!v || measuring) return;
+    if (!v || passive) return;
     const p = local(e);
     // Стіна — смуга назовні від контуру; подвійний клік по ній додає кут.
     for (const room of [active, ...rooms.filter((r) => r !== active)]) {
@@ -705,6 +777,16 @@ export default function Plan2D() {
 
   const onDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (!v || e.button > 1) return;
+    if (drawing && e.button === 0) {
+      const { draft, drawPoint, finishDraw } = useRoomStore.getState();
+      const p = drawAt(e);
+      const last = draft[draft.length - 1];
+      // Клік по першому куту або вдруге в ту саму точку замикає контур.
+      if (closesDraft(p, draft) || (last && draft.length >= 3 && closesDraft(p, [last, ...draft]))) {
+        if (finishDraw()) setHover(null);
+      } else if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.5) drawPoint(p);
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     if (tool === "measure" && e.button === 0) {
       const p = local(e);
@@ -717,6 +799,7 @@ export default function Plan2D() {
 
   const onMove = (e: ReactPointerEvent) => {
     const d = drag.current;
+    if (drawing && v && d?.kind !== "pan") setHover(drawAt(e));
     if (!d || !v) return;
     if (d.kind === "measure") {
       const b = local(e);
@@ -779,6 +862,8 @@ export default function Plan2D() {
   };
 
   const measuring = tool === "measure";
+  // Поки міряють чи малюють, стіни й меблі не хапаються.
+  const passive = measuring || drawing;
 
   return (
     <div className="absolute inset-0 bg-surface">
@@ -787,7 +872,7 @@ export default function Plan2D() {
         role="img"
         aria-label={`План, кімнат: ${rooms.length}`}
         className="block size-full touch-none select-none"
-        style={{ cursor: measuring ? "crosshair" : "grab" }}
+        style={{ cursor: passive ? "crosshair" : "grab" }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -822,9 +907,9 @@ export default function Plan2D() {
               )}
               <FloorBelow scale={v.scale} />
               <RoomAndObjects
-                onGrab={measuring ? undefined : onGrab}
+                onGrab={passive ? undefined : onGrab}
                 onGrabWall={
-                  measuring
+                  passive
                     ? undefined
                     : (id, i, e) => grabRoom("wall", id, i, e)
                 }
@@ -836,12 +921,12 @@ export default function Plan2D() {
                   active={r === active}
                   scale={v.scale}
                   onGrab={
-                    measuring ? undefined : (x, e) => grabRoom("room", x.id, 0, e)
+                    passive ? undefined : (x, e) => grabRoom("room", x.id, 0, e)
                   }
                 />
               ))}
               <WallSizes scale={v.scale} />
-              {!measuring &&
+              {!passive &&
                 active.points.map((p, i) => {
                   const chosen =
                     part?.kind === "corner" &&
@@ -880,6 +965,7 @@ export default function Plan2D() {
                   </text>
                 </g>
               )}
+              {drawing && <DraftLayer hover={hover} scale={v.scale} />}
               {measuring && measure && (
                 <Dimension
                   x1={measure.a.x}
@@ -915,7 +1001,9 @@ export default function Plan2D() {
       </svg>
 
       <p className="absolute top-9 right-3 px-2.5 py-1 rounded-lg bg-surface/95 border border-line text-[12px] text-ink-2 pointer-events-none">
-        {measuring
+        {drawing
+          ? "Клацайте кути по черзі. Замкнути — клік по першому куту або Enter. Backspace — прибрати кут, Esc — скасувати, Shift — без прилипання."
+          : measuring
           ? "Проведіть мишею від точки до точки. Shift — рівна лінія."
           : `Площа підлоги ${num2(rooms.reduce((sum, r) => sum + roomArea(r), 0))} м²`}
       </p>

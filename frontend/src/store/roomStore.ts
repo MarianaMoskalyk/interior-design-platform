@@ -22,6 +22,8 @@ import type {
   WallPlace,
 } from "../editor/geometry";
 import { edgeOf, innerPoint } from "../editor/polygon";
+import type { Point } from "../editor/polygon";
+import { draftOutline, nextRoomName } from "../editor/drawWalls";
 import * as edit from "../editor/roomEdit";
 import type { Edited, Layout } from "../editor/roomEdit";
 import { DEFAULT_COATS, FULL_WORK } from "../calc/estimate";
@@ -35,7 +37,7 @@ import { catalog, isCeilingItem, isCurtains, isWallItem } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
 
 export type { Opening, SceneObject };
-export type Tool = "select" | "move" | "rotate" | "measure";
+export type Tool = "select" | "move" | "rotate" | "measure" | "draw";
 
 export type LeftTab = "structures" | "objects" | "materials";
 
@@ -110,6 +112,13 @@ export interface RoomStore extends SceneSlice {
   addRoom: (room: Pick<Room, "name" | "points" | "height">) => boolean;
   renameRoom: (id: string, name: string) => void;
   removeRoom: (id: string) => void;
+  /** Кути кімнати, яку зараз малюють на плані. */
+  draft: Point[];
+  drawPoint: (p: Point) => void;
+  undoPoint: () => void;
+  cancelDraw: () => void;
+  /** Замикає контур і додає кімнату; false — не вийшло, причину показано. */
+  finishDraw: () => boolean;
   setActiveFloor: (id: string) => void;
   /** Новий поверх угорі з обрисами кімнат поточного. */
   addFloor: () => void;
@@ -367,6 +376,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   others: {},
   roof: null,
   showRoof: false,
+  draft: [],
   rooms: [START_ROOM],
   objects: [
     makeObject(byId("rug"), 300, 210),
@@ -452,6 +462,34 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     }));
   },
 
+  drawPoint: (p) => set((s) => ({ draft: [...s.draft, p], notice: null })),
+
+  undoPoint: () => set((s) => ({ draft: s.draft.slice(0, -1), notice: null })),
+
+  cancelDraw: () => set({ draft: [], notice: null }),
+
+  finishDraw: () => {
+    const { draft, rooms, editRooms, activeFloorId: floor } = get();
+    const points = draftOutline(draft);
+    if (!points) {
+      set({ notice: "Позначте щонайменше 3 кути кімнати" });
+      return false;
+    }
+    const id = crypto.randomUUID();
+    const room: Room = {
+      id,
+      name: nextRoomName(rooms.map((r) => r.name)),
+      height: activeRoom(get())?.height ?? 2.7,
+      points,
+      floor,
+      surfaces: makeSurfaces(),
+      renovation: "refresh",
+    };
+    if (!editRooms((layout) => edit.placeRoom(layout, room))) return false;
+    set({ draft: [], activeRoomId: id, part: null, selectedId: null, tool: "select" });
+    return true;
+  },
+
   setActiveFloor: (id) =>
     set((s) => {
       const next = switchFloor(s, id);
@@ -459,6 +497,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       return {
         ...next,
         activeRoomId: next.rooms[0]?.id ?? "",
+        draft: [],
         part: null,
         selectedId: null,
         notice: null,
@@ -782,7 +821,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       const room = object ? ownerRoom(s.rooms, object).id : opening?.roomId;
       return { selectedId, part: null, activeRoomId: room ?? s.activeRoomId };
     }),
-  setTool: (tool) => set({ tool }),
+  setTool: (tool) => set({ tool, draft: [] }),
   toggleWalls: () => set((s) => ({ showAllWalls: !s.showAllWalls })),
   toggleEvening: () => set((s) => ({ evening: !s.evening })),
   toggleShadows: () => set((s) => ({ shadows: !s.shadows })),

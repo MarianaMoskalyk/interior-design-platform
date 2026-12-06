@@ -17,6 +17,8 @@ export const SHORTCUTS: [keys: string, action: string][] = [
   ["Esc", "Зняти вибір"],
   ["V / M / T", "Вибір / рух / поворот"],
   ["L", "Лінійка (на плані)"],
+  ["D", "Малювати стіни по точках"],
+  ["Enter / Backspace", "Під час малювання: замкнути кімнату / прибрати кут"],
   ["S", "Увімкнути або вимкнути прилипання"],
   ["Shift під час руху", "Тимчасово без прилипання"],
   ["2 / 3", "2D-план / 3D"],
@@ -111,6 +113,25 @@ export function useShortcuts(
         openHelp();
         return;
       }
+      // Під час малювання клавіші керують кутами, а не вибором.
+      if (s.tool === "draw") {
+        if (e.code === "Enter" || e.code === "NumpadEnter") {
+          done();
+          s.finishDraw();
+          return;
+        }
+        if (e.code === "Backspace" || e.code === "Delete") {
+          done();
+          s.undoPoint();
+          return;
+        }
+        if (e.code === "Escape") {
+          done();
+          if (s.draft.length) s.cancelDraw();
+          else s.setTool("select");
+          return;
+        }
+      }
       switch (e.code) {
         case "Delete":
         case "Backspace":
@@ -139,6 +160,10 @@ export function useShortcuts(
         case "KeyL":
           setView("2d");
           s.setTool("measure");
+          break;
+        case "KeyD":
+          setView("2d");
+          s.setTool("draw");
           break;
         case "KeyS":
           s.toggleSnap();

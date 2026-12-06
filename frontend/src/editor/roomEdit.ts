@@ -297,6 +297,16 @@ export function addRoom<R extends RoomShape>(
   return fail(error ?? "Для кімнати немає місця");
 }
 
+/** Ставить намальовану кімнату саме туди, де її намалювали. */
+export function placeRoom<R extends RoomShape>(
+  layout: Layout<R>,
+  room: R,
+): Edited<R> {
+  const rooms = [...layout.rooms, room];
+  const problem = roomsProblem(rooms);
+  return problem ? fail(problem) : { error: null, layout: { ...layout, rooms } };
+}
+
 /** Видаляє кімнату з усім, що в ній є. */
 export function removeRoom<R extends RoomShape>(
   layout: Layout<R>,
