@@ -7,7 +7,9 @@ import type { Surface } from "../calc/estimate";
 import type { Room, SceneSlice, SurfaceMaterial } from "../store/roomStore";
 
 // Перетворення між станом редактора й даними API.
-const SURFACES: Surface[] = ["floor", "wall", "ceiling"];
+const SURFACES: Surface[] = ["floor", "wall", "ceiling", "baseboard"];
+/** Колір плінтуса з'явився пізніше, у старих проєктах його немає. */
+const BASEBOARD_COLOR = "#ffffff";
 
 export interface ProjectInput {
   name: string;
@@ -48,6 +50,7 @@ export function toInput(s: SavedScene): ProjectInput {
           floor: surfaces.floor.color,
           wall: surfaces.wall.color,
           ceiling: surfaces.ceiling.color,
+          baseboard: surfaces.baseboard.color,
         },
       })),
       objects: s.objects,
@@ -96,7 +99,7 @@ const isOpening = (v: unknown): v is Opening =>
   isText(v.id) &&
   isText(v.itemId) &&
   isText(v.name) &&
-  (v.kind === "door" || v.kind === "window") &&
+  (v.kind === "door" || v.kind === "window" || v.kind === "opening") &&
   isText(v.roomId) &&
   isNumber(v.edge, 0) &&
   isNumber(v.offset) &&
@@ -122,7 +125,10 @@ function parseRoom(v: unknown): Room | null {
     return null;
   const surfaces = {} as Record<Surface, SurfaceMaterial>;
   for (const surface of SURFACES) {
-    const color = v.colors[surface];
+    const color =
+      surface === "baseboard"
+        ? (v.colors.baseboard ?? BASEBOARD_COLOR)
+        : v.colors[surface];
     if (!isText(color) || !/^#[0-9a-f]{6}$/i.test(color)) return null;
     surfaces[surface] = { materialId: null, color, customPrice: null };
   }
@@ -185,7 +191,12 @@ export function emptyProject(): ProjectInput {
           name: "Кімната 1",
           height: 2.7,
           points: rectangle(0, 0, 500, 400),
-          colors: { floor: "#d8cfc2", wall: "#f1ece2", ceiling: "#fafafa" },
+          colors: {
+            floor: "#d8cfc2",
+            wall: "#f1ece2",
+            ceiling: "#fafafa",
+            baseboard: BASEBOARD_COLOR,
+          },
         },
       ],
       objects: [],

@@ -63,7 +63,7 @@ const createProject = async () =>
 describe('каталог', () => {
   it('віддає об’єкти з числовими розмірами', async () => {
     const { body } = await http().get('/api/catalog-items').expect(200);
-    expect(body).toHaveLength(20);
+    expect(body).toHaveLength(22);
     expect(body.find((i: any) => i.id === 'sofa')).toMatchObject({
       name: 'Диван',
       category: 'furniture',
@@ -638,6 +638,9 @@ describe('адміністратор', () => {
     ['materials', material, { unit: 'кг' }],
     ['materials', material, { coverage_per_unit: 0 }],
     ['materials', material, { price_per_unit: -1 }],
+    ['materials', material, { surface_type: 'baseboard' }],
+    ['materials', material, { unit: 'piece' }],
+    ['catalog-items', item, { category: 'opening', width: 20 }],
     ['materials', material, { texture_url: 'procedural://tile?colors=red' }],
   ])('%s: відхиляє %j', async (path, data, bad) => {
     await http()

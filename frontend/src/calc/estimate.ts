@@ -5,8 +5,11 @@ import type { Point } from "../editor/polygon";
 
 export const RESERVE = 0.1; // технологічний запас 10 %
 
-export type Surface = "floor" | "wall" | "ceiling";
-export const SURFACES: Surface[] = ["wall", "ceiling", "floor"];
+export type Surface = "floor" | "wall" | "ceiling" | "baseboard";
+export const SURFACES: Surface[] = ["wall", "ceiling", "floor", "baseboard"];
+
+/** Прорізи, нижчі за це над підлогою, переривають плінтус, см. */
+export const BASEBOARD_CM = 10;
 
 /** Кути кімнати в сантиметрах, висота — у метрах. */
 export interface RoomSize {
@@ -18,16 +21,19 @@ export interface RoomSize {
 export interface OpeningSize {
   width: number;
   height: number;
+  /** Висота низу над підлогою; без неї — 0. */
+  sill?: number;
 }
 
 export interface MaterialPrice {
-  /** Скільки м² покриває одна одиниця. */
+  /** Скільки м² покриває одна одиниця; у плінтуса — метрів. */
   coverage: number;
   /** Ціна одиниці, грн; null — не задано. */
   price: number | null;
 }
 
 export interface SurfaceEstimate {
+  /** Площа, м²; у плінтуса — довжина, м. */
   area: number;
   reserve: number;
   areaWithReserve: number;
@@ -80,6 +86,19 @@ export function wallsArea(room: RoomSize, openings: OpeningSize[]) {
   return Math.max(0, clean(gross - openingsArea(openings)));
 }
 
+/** Довжина плінтуса, м: периметр без дверей і отворів біля підлоги. */
+export function baseboardLength(room: RoomSize, openings: OpeningSize[]) {
+  const around = perimeter(room.points) / 100;
+  assertPositive("Периметр", around);
+  const gaps = openings
+    .filter((o) => (o.sill ?? 0) < BASEBOARD_CM)
+    .reduce((sum, o) => {
+      assertPositive("Ширина прорізу", o.width);
+      return sum + o.width / 100;
+    }, 0);
+  return Math.max(0, clean(around - gaps));
+}
+
 /** Кількість цілих одиниць: площа із запасом / покриття, округлено вгору. */
 export function materialQuantity(area: number, coverage: number) {
   assertPositive("Покриття одиниці", coverage);
@@ -113,6 +132,10 @@ export function estimateRoom(
     floor: estimateSurface(floor, materials.floor),
     ceiling: estimateSurface(floor, materials.ceiling),
     wall: estimateSurface(wallsArea(room, openings), materials.wall),
+    baseboard: estimateSurface(
+      baseboardLength(room, openings),
+      materials.baseboard,
+    ),
   };
   const list = SURFACES.map((s) => surfaces[s]);
   return {

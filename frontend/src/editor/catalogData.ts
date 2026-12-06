@@ -2,9 +2,13 @@ import type { Pattern } from "../store/textures";
 
 // Вбудований каталог на випадок, коли сервер недоступний. Основний
 // приходить із таблиць catalog_items і materials.
-export type CatalogCategory = "furniture" | "door" | "window" | "decor";
-export type SurfaceType = "floor" | "wall" | "ceiling";
-export type MaterialUnit = "m2" | "roll" | "liter" | "pack";
+export type CatalogCategory = "furniture" | "door" | "window" | "decor" | "opening";
+export type SurfaceType = "floor" | "wall" | "ceiling" | "baseboard";
+export type MaterialUnit = "m2" | "roll" | "liter" | "pack" | "piece";
+
+/** Двері, вікна й отвори стоять у стіні, а не на підлозі. */
+export const isOpeningCategory = (c: CatalogCategory) =>
+  c === "door" || c === "window" || c === "opening";
 
 /** Розділ фільтра в панелі об'єктів; у БД не зберігається. */
 export type ObjectGroup =
@@ -42,7 +46,7 @@ export interface Material {
   name: string;
   surface_type: SurfaceType;
   unit: MaterialUnit;
-  /** Скільки м² покриває одна одиниця. */
+  /** Скільки м² покриває одна одиниця; у плінтуса — довжина планки, м. */
   coverage_per_unit: number;
   /** null — ціну не задано, вартість «не визначено». */
   price_per_unit: number | null;
@@ -92,6 +96,8 @@ export const OPENINGS: CatalogItem[] = [
   { id: "door-double", name: "Двері подвійні", category: "door", width: 140, depth: 10, height: 210 },
   { id: "window-single", name: "Вікно", category: "window", width: 120, depth: 10, height: 140 },
   { id: "window-wide", name: "Вікно широке", category: "window", width: 180, depth: 10, height: 140 },
+  { id: "opening-single", name: "Отвір у стіні", category: "opening", width: 90, depth: 10, height: 210 },
+  { id: "opening-wide", name: "Широкий прохід", category: "opening", width: 160, depth: 10, height: 220 },
 ];
 
 const material = (
@@ -125,6 +131,8 @@ export const MATERIALS: Material[] = [
   material("wall-tile", "Плитка керамічна", "wall", "m2", 1, 540, "tile", ["#e4eaec", "#c3d3d6", "#e9dfd2"]),
   material("ceiling-paint", "Фарба для стелі", "ceiling", "liter", 10, 285, "plain", ["#fafafa", "#f3efe6"]),
   material("ceiling-panel", "Стельові плити", "ceiling", "pack", 2, 260, "tile", ["#f0f0f0", "#e5e2db"]),
+  material("baseboard-mdf", "Плінтус МДФ", "baseboard", "piece", 2.5, 185, "plain", ["#ffffff", "#e9e4da", "#8a6a4c"]),
+  material("baseboard-pvc", "Плінтус ПВХ", "baseboard", "piece", 2.5, 95, "plain", ["#f5f5f5", "#c9b08f", "#6f6a64"]),
 ];
 
 export const UNIT_LABELS: Record<MaterialUnit, string> = {
@@ -132,10 +140,20 @@ export const UNIT_LABELS: Record<MaterialUnit, string> = {
   roll: "рулон",
   liter: "л",
   pack: "уп.",
+  piece: "шт.",
 };
 
 export const SURFACE_LABELS: Record<SurfaceType, string> = {
   floor: "Підлога",
   wall: "Стіни",
   ceiling: "Стеля",
+  baseboard: "Плінтус",
+};
+
+/** Плінтус рахуємо в погонних метрах, решту поверхонь — у квадратних. */
+export const MEASURE_LABELS: Record<SurfaceType, string> = {
+  floor: "м²",
+  wall: "м²",
+  ceiling: "м²",
+  baseboard: "м",
 };

@@ -3,11 +3,11 @@ import { activeRoom, useRoomStore } from "../store/roomStore";
 import { swatchUrl } from "../store/textures";
 import { Segmented } from "../ui";
 import { catalog } from "../store/catalog";
-import { SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
+import { MEASURE_LABELS, SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
 import { num, uah } from "./format";
 import { RoomSelect } from "./RoomPanel";
 
-const SURFACES = (["floor", "wall", "ceiling"] as const).map((value) => ({
+const SURFACES = (["floor", "wall", "ceiling", "baseboard"] as const).map((value) => ({
   value,
   label: SURFACE_LABELS[value],
 }));
@@ -60,8 +60,10 @@ export default function MaterialsTab() {
                     {m.price_per_unit === null
                       ? "Ціну не задано"
                       : `${uah(m.price_per_unit)} / ${UNIT_LABELS[m.unit]}`}
-                    {m.unit !== "m2" &&
-                      `, вистачає на ${num(m.coverage_per_unit)} м²`}
+                    {m.unit === "piece"
+                      ? `, планка ${num(m.coverage_per_unit)} м`
+                      : m.unit !== "m2" &&
+                        `, вистачає на ${num(m.coverage_per_unit)} ${MEASURE_LABELS[m.surface_type]}`}
                   </span>
                 </span>
                 {active && <Check size={18} className="shrink-0 text-accent" />}

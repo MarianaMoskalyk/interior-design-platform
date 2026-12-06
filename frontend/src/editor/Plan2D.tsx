@@ -101,7 +101,7 @@ const Symbol2D = memo(function Symbol2D({ o }: { o: SceneObject }) {
   }
 });
 
-/** Двері або вікно; локальна +Y дивиться в кімнату, стіна — у бік −Y. */
+/** Двері, вікно чи отвір; локальна +Y дивиться в кімнату, стіна — у бік −Y. */
 function OpeningSymbol({ o }: { o: Opening }) {
   const w = o.width;
   const base = { vectorEffect: "non-scaling-stroke" as const };
@@ -122,6 +122,18 @@ function OpeningSymbol({ o }: { o: Opening }) {
       <rect x={-w / 2} y={-WALL - 0.5} width={w} height={WALL + 1} {...base} />
       {o.kind === "window" ? (
         <line x1={-w / 2} x2={w / 2} y1={-WALL / 2} y2={-WALL / 2} {...base} />
+      ) : o.kind === "opening" ? (
+        // Прохід — просто розрив стіни; отвір над підлогою — штрихом.
+        o.sill > 0 && (
+          <line
+            x1={-w / 2}
+            x2={w / 2}
+            y1={-WALL / 2}
+            y2={-WALL / 2}
+            strokeDasharray="4 3"
+            {...base}
+          />
+        )
       ) : isDoubleDoor(w) ? (
         [leaf(-w / 2, w / 2), leaf(w / 2, w / 2)]
       ) : (

@@ -6,6 +6,7 @@ import {
   GROUPS,
   SURFACE_LABELS,
   UNIT_LABELS,
+  isOpeningCategory,
 } from "../editor/catalogData";
 import type { CatalogItem, Material } from "../editor/catalogData";
 import { num, uah } from "../editor/format";
@@ -26,12 +27,14 @@ const ITEM_FILTERS: { value: ItemFilter; label: string }[] = [
   ...GROUPS,
   { value: "door", label: "Двері" },
   { value: "window", label: "Вікна" },
+  { value: "opening", label: "Отвори" },
 ];
 const MATERIAL_FILTERS: { value: MaterialFilter; label: string }[] = [
   { value: "all", label: "Усі" },
   { value: "floor", label: SURFACE_LABELS.floor },
   { value: "wall", label: SURFACE_LABELS.wall },
   { value: "ceiling", label: SURFACE_LABELS.ceiling },
+  { value: "baseboard", label: SURFACE_LABELS.baseboard },
 ];
 
 const GRID = "grid gap-4 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]";
@@ -200,7 +203,7 @@ function Items({ data, shown }: { data: Data; shown: CatalogItem[] }) {
   return (
     <ul className={GRID}>
       {shown.map((i) => {
-        const flat = i.category === "door" || i.category === "window";
+        const flat = isOpeningCategory(i.category);
         return (
           <li key={i.id} className={CARD}>
             <span className="mb-3 w-full aspect-[4/3] grid place-items-center overflow-hidden rounded-control bg-canvas text-ink-3">
@@ -247,8 +250,10 @@ function MaterialCard({ material: m }: { material: Material }) {
       <h2 className="text-[15px] font-semibold break-words">{m.name}</h2>
       <p className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
         {SURFACE_LABELS[m.surface_type]}
-        {m.unit !== "m2" &&
-          `, 1 ${UNIT_LABELS[m.unit]} на ${num(m.coverage_per_unit)} м²`}
+        {m.unit === "piece"
+          ? `, планка ${num(m.coverage_per_unit)} м`
+          : m.unit !== "m2" &&
+            `, 1 ${UNIT_LABELS[m.unit]} на ${num(m.coverage_per_unit)} м²`}
       </p>
       <p className="mt-1.5 text-[14px] font-semibold tabular-nums">
         {m.price_per_unit === null

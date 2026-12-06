@@ -157,11 +157,13 @@ export function findIssues(
         ]);
   }
 
-  // Двері на спільній стіні ведуть в обидві кімнати.
+  // Двері на спільній стіні ведуть в обидві кімнати. Прохід без дверей
+  // від самої підлоги теж годиться як вхід.
   for (const room of rooms) {
     const hasDoor = room.points.some((_, edge) =>
       holesIn(room, edge, openings, rooms).some(
-        (h) => h.opening.kind === "door",
+        ({ opening: o }) =>
+          o.kind === "door" || (o.kind === "opening" && o.sill < 1),
       ),
     );
     if (hasDoor) continue;

@@ -1,5 +1,5 @@
 import { TriangleAlert } from "lucide-react";
-import { SURFACE_LABELS } from "../editor/catalogData";
+import { MEASURE_LABELS, SURFACE_LABELS } from "../editor/catalogData";
 import { num, num2, uah2 } from "../editor/format";
 import { totalLabel } from "./estimateList";
 import type { EstimateList, ItemRow } from "./estimateList";
@@ -60,10 +60,10 @@ export function EstimateTables({ estimate: e }: { estimate: EstimateList }) {
                   {m.material ?? <span className="text-ink-2">Не вибрано</span>}
                 </td>
                 <td className={`${TD} text-right whitespace-nowrap`}>
-                  {num2(m.area)} м²
+                  {num2(m.area)} {MEASURE_LABELS[m.surface]}
                 </td>
                 <td className={`${TD} text-right whitespace-nowrap`}>
-                  {num2(m.areaWithReserve)} м²
+                  {num2(m.areaWithReserve)} {MEASURE_LABELS[m.surface]}
                 </td>
                 <td className={`${TD} text-right whitespace-nowrap font-semibold`}>
                   {m.quantity === null ? "—" : `${num(m.quantity)} ${m.unit}`}

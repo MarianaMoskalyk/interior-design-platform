@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import * as THREE from "three";
 import { catalog } from "../store/catalog";
+import { isOpeningCategory } from "./catalogData";
 import { furnitureGeometry, openingGeometry } from "./furnitureModels";
 
 // Зображення карток каталогу малюємо один раз із тих самих 3D-моделей.
@@ -29,7 +30,7 @@ function render(): Record<string, string> {
 
   for (const item of [...catalog.objects, ...catalog.openings]) {
     const geometry =
-      item.category === "door" || item.category === "window"
+      isOpeningCategory(item.category)
         ? openingGeometry(item.category, item.width, item.height, false, 0.12)
         : furnitureGeometry(item.id, item.width, item.depth, item.height);
     const mesh = new THREE.Mesh(geometry, material);

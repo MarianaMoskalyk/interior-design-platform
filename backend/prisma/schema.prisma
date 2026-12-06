@@ -22,6 +22,8 @@ enum CatalogCategory {
   door
   window
   decor
+  /// Отвір у стіні без дверей (арка, прохід)
+  opening
 
   @@map("catalog_category")
 }
@@ -30,6 +32,8 @@ enum SurfaceType {
   floor
   wall
   ceiling
+  /// Плінтус: рахується в погонних метрах
+  baseboard
 
   @@map("surface_type")
 }
@@ -39,6 +43,8 @@ enum MaterialUnit {
   roll
   liter
   pack
+  /// Штука (планка плінтуса)
+  piece
 
   @@map("material_unit")
 }

@@ -4,7 +4,7 @@ import { activeRoom, useRoomStore } from "../store/roomStore";
 import { swatchUrl } from "../store/textures";
 import { Button, Panel } from "../ui";
 import { NumberField } from "../ui/NumberField";
-import { SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
+import { MEASURE_LABELS, SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
 import { num, num2, uah2 } from "./format";
 import { RoomSelect } from "./RoomPanel";
 import { findMaterial, priceOf, useEstimate } from "./useEstimate";
@@ -28,7 +28,7 @@ export default function CalculationPanel() {
               <th className="pb-2 font-medium">
                 Поверхня
                 <br />
-                м²
+                м² / м
               </th>
               <th className="pb-2 pl-1 font-medium text-right">Площа</th>
               <th className="pb-2 pl-1 font-medium text-right">
@@ -52,6 +52,9 @@ export default function CalculationPanel() {
                 <tr key={s} className="border-t border-line">
                   <th className="py-2 text-left font-medium">
                     {SURFACE_LABELS[s]}
+                    {s === "baseboard" && (
+                      <span className="font-normal text-ink-2">, м</span>
+                    )}
                   </th>
                   <td className="py-2 pl-1 text-right">{num2(e.area)}</td>
                   <td className="py-2 pl-1 text-right">{num2(e.reserve)}</td>
@@ -75,7 +78,8 @@ export default function CalculationPanel() {
           </tbody>
         </table>
         <p className="mt-1 text-[12px] text-ink-2 tabular-nums">
-          Від площі стін віднято двері та вікна: {num2(estimate.openingsArea)} м²
+          Від площі стін віднято двері, вікна й отвори:{" "}
+          {num2(estimate.openingsArea)} м²
         </p>
         <div className="mt-2 px-3 min-h-11 py-1.5 flex items-center justify-between gap-2 rounded-control bg-accent-soft text-accent-strong font-semibold">
           <span className="text-[13px]">
@@ -132,7 +136,7 @@ export default function CalculationPanel() {
                   </span>
                   <span className="text-right tabular-nums">
                     <span className="block text-[13px] whitespace-nowrap">
-                      {num2(e.areaWithReserve)} м²
+                      {num2(e.areaWithReserve)} {MEASURE_LABELS[s]}
                     </span>
                     <span className="block text-[12px] text-accent-strong">
                       з +10&nbsp;%

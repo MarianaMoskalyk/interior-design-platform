@@ -47,8 +47,8 @@ describe("перевірка проєкту без AI", () => {
     expect(summarize(s, buildEstimate(s))).toMatchObject({
       rooms: 1,
       area: 35,
-      chosen: 3,
-      surfaces: 3,
+      chosen: 4,
+      surfaces: 4,
     });
   });
 });

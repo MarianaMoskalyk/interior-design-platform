@@ -186,11 +186,14 @@ export interface WallPlace {
   offset: number;
 }
 
+/** Двері, вікно або отвір без дверей (арка, прохід). */
+export type OpeningKind = "door" | "window" | "opening";
+
 export interface Opening extends WallPlace {
   id: string;
   itemId: string;
   name: string;
-  kind: "door" | "window";
+  kind: OpeningKind;
   width: number; // см
   height: number; // см
   sill: number; // висота низу над підлогою, см

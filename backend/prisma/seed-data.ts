@@ -1,8 +1,8 @@
 // Початковий каталог. Моделі й текстури малює редактор, тому адреси мають
 // вигляд procedural://<назва>?colors=<варіанти>.
-type Category = 'furniture' | 'door' | 'window' | 'decor';
-type Surface = 'floor' | 'wall' | 'ceiling';
-type Unit = 'm2' | 'roll' | 'liter' | 'pack';
+type Category = 'furniture' | 'door' | 'window' | 'decor' | 'opening';
+type Surface = 'floor' | 'wall' | 'ceiling' | 'baseboard';
+type Unit = 'm2' | 'roll' | 'liter' | 'pack' | 'piece';
 
 const item = (
   id: string,
@@ -34,6 +34,8 @@ export const CATALOG_ITEMS = [
   item('door-double', 'Двері подвійні', 'door', 140, 10, 210),
   item('window-single', 'Вікно', 'window', 120, 10, 140),
   item('window-wide', 'Вікно широке', 'window', 180, 10, 140),
+  item('opening-single', 'Отвір у стіні', 'opening', 90, 10, 210),
+  item('opening-wide', 'Широкий прохід', 'opening', 160, 10, 220),
 ];
 
 const material = (
@@ -66,4 +68,7 @@ export const MATERIALS = [
   material('wall-tile', 'Плитка керамічна', 'wall', 'm2', 1, 540, 'tile', 'e4eaec,c3d3d6,e9dfd2'),
   material('ceiling-paint', 'Фарба для стелі', 'ceiling', 'liter', 10, 285, 'plain', 'fafafa,f3efe6'),
   material('ceiling-panel', 'Стельові плити', 'ceiling', 'pack', 2, 260, 'tile', 'f0f0f0,e5e2db'),
+  // У плінтуса покриття — довжина однієї планки в метрах.
+  material('baseboard-mdf', 'Плінтус МДФ', 'baseboard', 'piece', 2.5, 185, 'plain', 'ffffff,e9e4da,8a6a4c'),
+  material('baseboard-pvc', 'Плінтус ПВХ', 'baseboard', 'piece', 2.5, 95, 'plain', 'f5f5f5,c9b08f,6f6a64'),
 ];

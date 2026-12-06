@@ -11,7 +11,7 @@ import {
 import type { Point } from './room-geometry.js';
 
 // Перевірка проєкту перед записом у базу. Зайві поля відкидаємо.
-export const SURFACES = ['floor', 'wall', 'ceiling'] as const;
+export const SURFACES = ['floor', 'wall', 'ceiling', 'baseboard'] as const;
 export type Surface = (typeof SURFACES)[number];
 
 const MAX_ITEMS = 500;
@@ -69,9 +69,11 @@ function oneOf<T extends string>(
 
 function parseColors(value: unknown) {
   const raw = record(value, 'Кольори');
-  const colors = {} as Record<Surface, string>;
+  const colors = {} as Partial<Record<Surface, string>>;
   for (const s of SURFACES) {
     const c = raw[s];
+    // Колір плінтуса з'явився пізніше: у старих проєктах його немає.
+    if (s === 'baseboard' && c === undefined) continue;
     if (typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c))
       fail('Колір: формат #rrggbb');
     colors[s] = c;
@@ -141,9 +143,9 @@ function sceneObject(value: unknown, rooms: Room[]) {
 }
 
 function opening(value: unknown, rooms: Room[]) {
-  const o = record(value, 'Двері чи вікно');
+  const o = record(value, 'Проріз');
   const room = rooms.find((r) => r.id === o.roomId);
-  if (!room) fail('Двері чи вікно: немає такої кімнати');
+  if (!room) fail('Проріз: немає такої кімнати');
   const n = number(o.edge, 'Стіна', 0, room.points.length - 1);
   if (!Number.isInteger(n)) fail('Стіна: очікується ціле число');
   const wallCm = edge(room.points, n).length;
@@ -152,10 +154,10 @@ function opening(value: unknown, rooms: Room[]) {
   const h = number(o.height, 'Висота прорізу', 1, high + EPS);
   if (typeof o.flip !== 'boolean') fail('Відкривання: так або ні');
   return {
-    id: id(o.id, 'Двері чи вікно'),
-    itemId: id(o.itemId, 'Двері чи вікно'),
+    id: id(o.id, 'Проріз'),
+    itemId: id(o.itemId, 'Проріз'),
     name: text(o.name, 'Назва', 100),
-    kind: oneOf(o.kind, 'Тип прорізу', ['door', 'window'] as const),
+    kind: oneOf(o.kind, 'Тип прорізу', ['door', 'window', 'opening'] as const),
     roomId: room.id,
     edge: n,
     offset: number(o.offset, 'Проріз виходить за стіну', w / 2 - EPS, wallCm - w / 2 + EPS),
@@ -195,7 +197,7 @@ export function parseProjectInput(body: unknown) {
   const objects = list(scene.objects, 'Об’єкти').map((o) =>
     sceneObject(o, rooms),
   );
-  const openings = list(scene.openings, 'Двері й вікна').map((o) =>
+  const openings = list(scene.openings, 'Прорізи').map((o) =>
     opening(o, rooms),
   );
   noRepeats([...objects, ...openings].map((o) => o.id), 'Ідентифікатори');

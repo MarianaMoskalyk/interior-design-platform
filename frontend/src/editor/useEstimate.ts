@@ -29,7 +29,9 @@ function roomOpenings(room: Room, openings: Opening[], rooms: Room[]) {
     holesIn(room, edge, openings, rooms).flatMap(({ opening, from, to }) => {
       const top = Math.min(room.height * 100, opening.sill + opening.height);
       const height = top - opening.sill;
-      return height > 0 ? [{ width: to - from, height }] : [];
+      return height > 0
+        ? [{ width: to - from, height, sill: opening.sill }]
+        : [];
     }),
   );
 }
@@ -52,6 +54,7 @@ export function estimateScene({
       floor: toPrice(room.surfaces.floor),
       wall: toPrice(room.surfaces.wall),
       ceiling: toPrice(room.surfaces.ceiling),
+      baseboard: toPrice(room.surfaces.baseboard),
     }),
   }));
   const sum = (pick: (e: Estimate) => number) =>

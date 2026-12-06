@@ -5,7 +5,7 @@ import type {
   SurfaceType,
 } from "../editor/catalogData";
 
-export type ItemFilter = ObjectGroup | "door" | "window" | "all";
+export type ItemFilter = ObjectGroup | "door" | "window" | "opening" | "all";
 export type MaterialFilter = SurfaceType | "all";
 
 const has = (name: string, query: string) =>

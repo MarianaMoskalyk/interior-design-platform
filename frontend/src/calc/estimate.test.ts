@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectangle } from "../editor/geometry";
 import {
+  baseboardLength,
   estimateRoom,
   estimateSurface,
   floorArea,
@@ -106,6 +107,7 @@ describe("кошторис кімнати", () => {
     floor: { coverage: 2.2, price: 836 },
     wall: { coverage: 10, price: 310 },
     ceiling: { coverage: 10, price: 285 },
+    baseboard: null,
   };
 
   it("збігається з ручним розрахунком", () => {
@@ -137,7 +139,12 @@ describe("кошторис кімнати", () => {
   });
 
   it("без матеріалів підсумок нульовий", () => {
-    const e = estimateRoom(room, [], { floor: null, wall: null, ceiling: null });
+    const e = estimateRoom(room, [], {
+      floor: null,
+      wall: null,
+      ceiling: null,
+      baseboard: null,
+    });
     expect(e.total).toBe(0);
     expect(e.hasUnknownCost).toBe(false);
   });
@@ -147,6 +154,38 @@ describe("кошторис кімнати", () => {
     const start = performance.now();
     for (let i = 0; i < 100; i++) estimateRoom(room, many, materials);
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("плінтус", () => {
+  const sillWindow = { ...window_, sill: 80 };
+  const arch = { width: 160, height: 220 };
+
+  it("периметр без дверей і отворів біля підлоги", () => {
+    expect(baseboardLength(room, [])).toBe(21);
+    // 21 − 0,9 (двері) − 1,6 (отвір); вікно вище плінтуса не заважає
+    expect(baseboardLength(room, [door, sillWindow, arch])).toBe(18.5);
+  });
+
+  it("кількість планок і вартість", () => {
+    const e = estimateRoom(room, [door, sillWindow], {
+      floor: null,
+      wall: null,
+      ceiling: null,
+      baseboard: { coverage: 2.5, price: 185 },
+    });
+    // 20,1 м × 1,1 = 22,11 м / 2,5 = 8,844 → 9 планок × 185 = 1 665
+    expect(e.surfaces.baseboard).toMatchObject({
+      area: 20.1,
+      areaWithReserve: 22.11,
+      quantity: 9,
+      cost: 1665,
+    });
+    expect(e.total).toBe(1665);
+  });
+
+  it("отвір зменшує площу стін так само, як двері", () => {
+    expect(wallsArea(room, [arch])).toBe(round2(56.7 - 3.52));
   });
 });
 

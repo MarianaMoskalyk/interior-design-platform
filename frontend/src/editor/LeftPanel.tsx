@@ -11,13 +11,14 @@ import {
   Search,
   Sofa,
   Sprout,
+  SquareDashedBottom,
   Table2,
   Warehouse,
 } from "lucide-react";
 import { activeRoom, useRoomStore } from "../store/roomStore";
 import { Button, Segmented } from "../ui";
 import { catalog } from "../store/catalog";
-import { GROUPS } from "./catalogData";
+import { GROUPS, isOpeningCategory } from "./catalogData";
 import type { CatalogItem, ObjectGroup } from "./catalogData";
 import MaterialsTab from "./MaterialsTab";
 import { startItemDrag } from "./dnd";
@@ -40,7 +41,9 @@ function ItemIcon({ item }: { item: CatalogItem }) {
       ? DoorOpen
       : item.category === "window"
         ? Grid2x2
-        : item.id === "plant"
+        : item.category === "opening"
+          ? SquareDashedBottom
+          : item.id === "plant"
           ? Sprout
           : item.group
             ? GROUP_ICONS[item.group]
@@ -79,7 +82,7 @@ function ItemGrid({ items }: { items: CatalogItem[] }) {
             {item.name}
           </span>
           <span className="block mt-0.5 text-[12px] text-ink-3 tabular-nums">
-            {item.category === "door" || item.category === "window"
+            {isOpeningCategory(item.category)
               ? `${item.width} × ${item.height} см`
               : `${item.width} × ${item.depth} × ${item.height} см`}
           </span>
@@ -135,6 +138,10 @@ function Structures({ onAddRoom }: { onAddRoom: () => void }) {
       <SectionTitle>Вікна</SectionTitle>
       <ItemGrid
         items={catalog.openings.filter((o) => o.category === "window")}
+      />
+      <SectionTitle>Отвори й проходи</SectionTitle>
+      <ItemGrid
+        items={catalog.openings.filter((o) => o.category === "opening")}
       />
     </>
   );

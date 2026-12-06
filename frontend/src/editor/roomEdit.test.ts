@@ -145,7 +145,7 @@ describe("кілька кімнат", () => {
   it("кошторис віднімає спільні двері від стін обох кімнат", () => {
     const { rooms } = two();
     const none = { materialId: null, color: "#ffffff", customPrice: null };
-    const surfaces = { floor: none, wall: none, ceiling: none };
+    const surfaces = { floor: none, wall: none, ceiling: none, baseboard: none };
     const all = rooms.map((r) => ({ ...r, surfaces }));
     const areas = (openings: Opening[]) =>
       estimateScene({ rooms: all, openings }).rooms.map(

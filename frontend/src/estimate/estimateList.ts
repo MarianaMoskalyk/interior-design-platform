@@ -22,7 +22,7 @@ export interface MaterialRow {
 
 export interface ItemRow {
   name: string;
-  /** Сантиметри; для дверей і вікон depth — null. */
+  /** Сантиметри; для дверей, вікон і отворів depth — null. */
   width: number;
   depth: number | null;
   height: number;
@@ -56,7 +56,10 @@ function group(rows: Omit<ItemRow, "count">[]): ItemRow[] {
 export function buildEstimate(scene: SavedScene): EstimateList {
   const estimate = estimateScene(scene);
   const materials = estimate.rooms.flatMap(({ room, estimate: rows }) =>
-    SURFACES.map((surface) => {
+    SURFACES.filter(
+      // Плінтус без матеріалу в кошторис не потрапляє.
+      (s) => s !== "baseboard" || room.surfaces.baseboard.materialId !== null,
+    ).map((surface) => {
       const chosen = room.surfaces[surface];
       const m = findMaterial(chosen.materialId);
       const e = rows.surfaces[surface];
@@ -95,7 +98,10 @@ export function buildEstimate(scene: SavedScene): EstimateList {
     openingsArea: estimate.openingsArea,
     total: estimate.total,
     hasUnknownCost: estimate.hasUnknownCost,
-    hasMissing: materials.some((m) => m.material === null),
+    // Плінтус необов'язковий: без нього кошторис усе одно повний.
+    hasMissing: materials.some(
+      (m) => m.material === null && m.surface !== "baseboard",
+    ),
   };
 }
 
@@ -118,7 +124,7 @@ export function toCsv(projectName: string, e: EstimateList): string {
   const rows: string[][] = [
     ["Проєкт", projectName],
     [],
-    [...(many ? ["Кімната"] : []), "Поверхня", "Матеріал", "Площа, м²", "Площа із запасом, м²", "Кількість", "Одиниця", "Ціна, грн", "Вартість, грн"],
+    [...(many ? ["Кімната"] : []), "Поверхня", "Матеріал", "Площа, м² (плінтус — м)", "Із запасом", "Кількість", "Одиниця", "Ціна, грн", "Вартість, грн"],
     ...e.materials.map((m) => [
       ...(many ? [m.room] : []),
       SURFACE_LABELS[m.surface],

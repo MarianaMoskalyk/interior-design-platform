@@ -1,4 +1,8 @@
-import { SURFACE_LABELS, UNIT_LABELS } from "../editor/catalogData";
+import {
+  SURFACE_LABELS,
+  UNIT_LABELS,
+  isOpeningCategory,
+} from "../editor/catalogData";
 import type {
   CatalogCategory,
   CatalogItem,
@@ -41,6 +45,7 @@ export const CATEGORY_LABELS: Record<CatalogCategory, string> = {
   decor: "Декор",
   door: "Двері",
   window: "Вікна",
+  opening: "Отвори",
 };
 export const PATTERN_LABELS: Record<Pattern, string> = {
   plain: "Однотонна",
@@ -54,7 +59,7 @@ export const PATTERN_LABELS: Record<Pattern, string> = {
 export { SURFACE_LABELS, UNIT_LABELS };
 export const COLORS_MAX = 8;
 
-export const isOpening = (c: CatalogCategory) => c === "door" || c === "window";
+export const isOpening = isOpeningCategory;
 
 const show = (n: number) => String(n).replace(".", ",");
 
@@ -128,6 +133,10 @@ export function parseItemForm(f: ItemForm): Parsed<ItemForm> {
 export function parseMaterialForm(f: MaterialForm): Parsed<MaterialForm> {
   const errors: Errors<MaterialForm> = {};
   if (!f.name.trim()) errors.name = "Введіть назву";
+  // Плінтус купують планками, а штуки інших поверхонь не мають сенсу.
+  if ((f.surface === "baseboard") !== (f.unit === "piece"))
+    errors.unit =
+      f.surface === "baseboard" ? "Плінтус продається штуками" : "Лише для плінтуса";
   const coverage = f.unit === "m2" ? 1 : parseNumber(f.coverage, 2);
   if (coverage === null || coverage < 0.01 || coverage > 10_000)
     errors.coverage = "Від 0,01 до 10 000";

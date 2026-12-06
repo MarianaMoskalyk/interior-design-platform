@@ -11,6 +11,8 @@ import {
   ChevronUp,
   House,
 } from "lucide-react";
+import { BASEBOARD_CM } from "../calc/estimate";
+import { isOpeningCategory } from "./catalogData";
 import type { Surface } from "../calc/estimate";
 import { beginAction, endAction } from "../store/history";
 import { useSync } from "../store/projectSync";
@@ -26,6 +28,7 @@ import type { Severity } from "./useIssues";
 import { modifiers } from "./shortcuts";
 import { allowItemDrop, droppedItem } from "./dnd";
 import {
+  holesIn,
   rotationToYaw,
   toPlan,
   toWorld,
@@ -234,7 +237,7 @@ function OpeningItem({
     >
       <group position={[0, 0, -T / 2]}>
         <mesh
-          geometry={openingGeometry(o.kind, o.width, o.height, o.flip, T)}
+          geometry={openingGeometry(o.kind, o.width, o.height, o.flip, T, o.sill)}
           dispose={null}
           castShadow
           {...handlers}
@@ -278,6 +281,66 @@ function pointerRay(
     camera,
   );
   return caster.ray;
+}
+
+const BOARD_H = 0.08; // висота плінтуса, м
+const BOARD_D = 0.016; // товщина, м
+
+/** Ділянки стіни (см від її початку), уздовж яких іде плінтус. */
+function baseboardPieces(
+  room: Room,
+  edge: number,
+  openings: Opening[],
+  rooms: Room[],
+) {
+  const length = edgeOf(room.points, edge).length;
+  const pieces: [number, number][] = [];
+  let from = 0;
+  for (const h of holesIn(room, edge, openings, rooms)) {
+    if (h.opening.sill >= BASEBOARD_CM) continue; // вікно вище плінтуса
+    if (h.from > from) pieces.push([from, h.from]);
+    from = Math.max(from, h.to);
+  }
+  if (length > from) pieces.push([from, length]);
+  return pieces.filter(([a, b]) => b - a > 1);
+}
+
+/** Плінтус уздовж стіни; без матеріалу його немає. */
+function Baseboard({
+  room,
+  edge,
+  openings,
+  rooms,
+}: {
+  room: Room;
+  edge: number;
+  openings: Opening[];
+  rooms: Room[];
+}) {
+  const pieces = useMemo(
+    () => baseboardPieces(room, edge, openings, rooms),
+    [room, edge, openings, rooms],
+  );
+  if (!room.surfaces.baseboard.materialId) return null;
+  const e = edgeOf(room.points, edge);
+  const yaw = rotationToYaw((Math.atan2(e.ty, e.tx) * 180) / Math.PI);
+  return pieces.map(([a, b]) => {
+    const mid = (a + b) / 2;
+    const [x, z] = toWorld(e.a.x + e.tx * mid, e.a.y + e.ty * mid);
+    return (
+      <group key={a} position={[x, 0, z]} rotation={[0, yaw, 0]}>
+        {/* Локальна +z дивиться в кімнату, задня грань лежить на стіні. */}
+        <mesh
+          position={[0, BOARD_H / 2, BOARD_D / 2]}
+          raycast={raycastIfVisible}
+          onClick={surfaceClick(room.id, "baseboard")}
+        >
+          <boxGeometry args={[(b - a) / 100, BOARD_H, BOARD_D]} />
+          <SurfaceMaterialView room={room} surface="baseboard" />
+        </mesh>
+      </group>
+    );
+  });
 }
 
 function WallItem({
@@ -324,6 +387,7 @@ function WallItem({
       >
         <SurfaceMaterialView room={room} surface="wall" chosen={chosen} />
       </mesh>
+      <Baseboard room={room} edge={edge} openings={openings} rooms={rooms} />
       {openings
         .filter((o) => o.roomId === room.id && o.edge === edge)
         .map((o) => (
@@ -625,7 +689,7 @@ export default function Room3DScene() {
     if (viewOnly || !item || !camera) return;
     e.preventDefault();
     const ray = pointerRay(e, e.currentTarget, camera);
-    if (item.category === "door" || item.category === "window") {
+    if (isOpeningCategory(item.category)) {
       const { showAllWalls } = useRoomStore.getState();
       const hit = rayToWall(ray, rooms, camera, showAllWalls);
       if (hit) {

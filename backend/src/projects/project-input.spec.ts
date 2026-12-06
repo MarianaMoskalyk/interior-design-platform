@@ -63,8 +63,23 @@ describe('parseProjectInput', () => {
     ['неправильний колір', (p) => (p.scene_data.rooms[0].colors.floor = 'red')],
     ['від’ємна ціна', (p) => (p.materials[0].custom_price = -1)],
     ['дві підлоги', (p) => (p.materials[1].surface_type = 'floor')],
+    ['невідомий тип прорізу', (p) => (p.scene_data.openings[0].kind = 'hole')],
+    ['неправильний колір плінтуса', (p) => (p.scene_data.rooms[0].colors.baseboard = 'white')],
   ])('відхиляє: %s', (_name, change) => {
     expect(broken(change)).toThrow();
+  });
+
+  it('приймає отвір без дверей і плінтус', () => {
+    const p: any = validProject();
+    p.scene_data.openings[0].kind = 'opening';
+    p.scene_data.rooms[0].colors.baseboard = '#8a6a4c';
+    p.materials.push({
+      room_id: 'main',
+      surface_type: 'baseboard',
+      material_id: 'baseboard-mdf',
+      custom_price: null,
+    });
+    expect(parseProjectInput(p)).toEqual(p);
   });
 
   it('приймає кілька кімнат довільної форми й рахує габарити', () => {

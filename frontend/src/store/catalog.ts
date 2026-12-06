@@ -1,5 +1,10 @@
 import { api } from "../api/client";
-import { MATERIALS, OBJECTS, OPENINGS } from "../editor/catalogData";
+import {
+  MATERIALS,
+  OBJECTS,
+  OPENINGS,
+  isOpeningCategory,
+} from "../editor/catalogData";
 import type { CatalogItem, Material } from "../editor/catalogData";
 import type { Pattern } from "./textures";
 
@@ -32,8 +37,7 @@ type ApiMaterial = Omit<Material, "pattern" | "colors"> & {
   texture_url: string | null;
 };
 
-const isOpening = (i: CatalogItem) =>
-  i.category === "door" || i.category === "window";
+const isOpening = (i: CatalogItem) => isOpeningCategory(i.category);
 
 // Вбудований каталог працює, поки сервер не відповів. Редактор показуємо
 // після завантаження, тому підписка на зміни не потрібна.

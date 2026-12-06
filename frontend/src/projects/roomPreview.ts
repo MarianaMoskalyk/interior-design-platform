@@ -90,7 +90,7 @@ export function renderRoom(project: SavedScene, scale = 1): string {
       group.position.set(x, o.sill / 100, z);
       group.rotation.y = rotationToYaw(a.rotation);
       const mesh = new THREE.Mesh(
-        openingGeometry(o.kind, o.width, o.height, o.flip, WALL_THICKNESS),
+        openingGeometry(o.kind, o.width, o.height, o.flip, WALL_THICKNESS, o.sill),
         paint,
       );
       mesh.position.z = -WALL_THICKNESS / 2;

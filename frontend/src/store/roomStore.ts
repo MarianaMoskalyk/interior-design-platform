@@ -22,7 +22,7 @@ import { edgeOf, innerPoint } from "../editor/polygon";
 import * as edit from "../editor/roomEdit";
 import type { Edited, Layout } from "../editor/roomEdit";
 import type { Surface } from "../calc/estimate";
-import { OBJECTS, OPENINGS } from "../editor/catalogData";
+import { OBJECTS, OPENINGS, isOpeningCategory } from "../editor/catalogData";
 import { catalog } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
 
@@ -135,7 +135,10 @@ function makeOpening(
   { roomId, edge, offset }: WallPlace,
   room: RoomShape,
 ): Opening {
-  const kind = item.category === "door" ? "door" : "window";
+  const kind =
+    item.category === "door" || item.category === "opening"
+      ? item.category
+      : "window";
   const free = Math.max(0, room.height * 100 - item.height);
   return {
     id: crypto.randomUUID(),
@@ -147,7 +150,7 @@ function makeOpening(
     offset,
     width: item.width,
     height: item.height,
-    sill: kind === "door" ? 0 : Math.min(SILL_CM, free),
+    sill: kind === "window" ? Math.min(SILL_CM, free) : 0,
     flip: false,
   };
 }
@@ -168,10 +171,12 @@ const makeSurfaces = (
   floor: string | null = null,
   wall: string | null = null,
   ceiling: string | null = null,
+  baseboard: string | null = null,
 ) => ({
   floor: makeSurface(floor),
   wall: makeSurface(wall),
   ceiling: makeSurface(ceiling),
+  baseboard: makeSurface(baseboard),
 });
 
 // Приклад кімнати для роботи без сервера.
@@ -286,7 +291,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
 
   addItem: (item, at) => {
     const { rooms, objects, openings, snap } = get();
-    if (item.category === "door" || item.category === "window") {
+    if (isOpeningCategory(item.category)) {
       const room = activeRoom(get());
       // Без точки пробуємо центри стін активної кімнати по черзі.
       const tries = at

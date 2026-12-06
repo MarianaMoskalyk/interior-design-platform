@@ -29,7 +29,8 @@ function opening(itemId: string, edge: number, offset: number): Opening {
   const { name, category, width, height } = OPENINGS.find(
     (o) => o.id === itemId,
   )!;
-  const kind = category === "door" ? "door" : "window";
+  const kind =
+    category === "door" || category === "opening" ? category : "window";
   return {
     id: crypto.randomUUID(),
     itemId,
@@ -40,7 +41,7 @@ function opening(itemId: string, edge: number, offset: number): Opening {
     offset,
     width,
     height,
-    sill: kind === "door" ? 0 : 80,
+    sill: kind === "window" ? 80 : 0,
     flip: false,
   };
 }
@@ -58,6 +59,7 @@ function furnished(
       ["floor", "laminate"],
       ["wall", "wall-paint"],
       ["ceiling", "ceiling-paint"],
+      ["baseboard", "baseboard-mdf"],
     ] as const
   )
     .filter(([, id]) => catalog.materials.some((m) => m.id === id))
@@ -77,7 +79,12 @@ function furnished(
           name,
           height: 2.7,
           points: rectangle(0, 0, length * 100, width * 100),
-          colors: { floor: "#c9a479", wall: "#f1ece2", ceiling: "#fafafa" },
+          colors: {
+            floor: "#c9a479",
+            wall: "#f1ece2",
+            ceiling: "#fafafa",
+            baseboard: "#ffffff",
+          },
         },
       ],
       objects,

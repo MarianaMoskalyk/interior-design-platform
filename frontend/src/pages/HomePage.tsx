@@ -11,7 +11,11 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { parseProject } from "../api/projectData";
 import { SURFACES } from "../calc/estimate";
-import { SURFACE_LABELS, UNIT_LABELS } from "../editor/catalogData";
+import {
+  MEASURE_LABELS,
+  SURFACE_LABELS,
+  UNIT_LABELS,
+} from "../editor/catalogData";
 import { num, num2, uah2 } from "../editor/format";
 import { estimateScene, findMaterial } from "../editor/useEstimate";
 import RoomImage from "../projects/RoomImage";
@@ -128,7 +132,7 @@ function Demo() {
                       {SURFACE_LABELS[s]}
                     </th>
                     <td className="py-2 pl-2 text-right text-ink-2">
-                      {num2(e.area)} м²
+                      {num2(e.area)} {MEASURE_LABELS[s]}
                     </td>
                     <td className="py-2 pl-2 text-right text-ink-2">
                       {m && e.quantity !== null

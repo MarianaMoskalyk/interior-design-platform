@@ -14,7 +14,11 @@ import {
 } from '@nestjs/common';
 import { AdminGuard } from '../auth/auth.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { parseCatalogItem, parseMaterial } from './catalog-input.js';
+import {
+  isOpeningCategory,
+  parseCatalogItem,
+  parseMaterial,
+} from './catalog-input.js';
 
 const codeOf = (e: unknown) => (e as { code?: string }).code;
 
@@ -36,11 +40,10 @@ export class AdminController {
     const data = parseCatalogItem(body);
     const old = await this.prisma.catalogItem.findUnique({ where: { id } });
     if (!old) throw new NotFoundException('Об’єкт не знайдено');
-    const opening = (c: string) => c === 'door' || c === 'window';
     // Меблі не можуть стати дверима: у проєктах це різні речі.
     if (
       data.category !== old.category &&
-      (opening(data.category) || opening(old.category))
+      (isOpeningCategory(data.category) || isOpeningCategory(old.category))
     )
       throw new BadRequestException('Цю категорію змінити не можна');
     await this.prisma.catalogItem.update({ where: { id }, data });

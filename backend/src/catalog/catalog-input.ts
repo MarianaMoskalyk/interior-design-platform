@@ -1,9 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 
 // Перевірка даних, які вводить адміністратор.
-const CATEGORIES = ['furniture', 'door', 'window', 'decor'] as const;
-const SURFACES = ['floor', 'wall', 'ceiling'] as const;
-const UNITS = ['m2', 'roll', 'liter', 'pack'] as const;
+const CATEGORIES = ['furniture', 'door', 'window', 'decor', 'opening'] as const;
+const SURFACES = ['floor', 'wall', 'ceiling', 'baseboard'] as const;
+const UNITS = ['m2', 'roll', 'liter', 'pack', 'piece'] as const;
+
+/** Двері, вікна й отвори стоять у стіні, а не на підлозі. */
+export const isOpeningCategory = (c: string) =>
+  c === 'door' || c === 'window' || c === 'opening';
 const MODEL = /^procedural:\/\/[\w-]{1,64}$/;
 const TEXTURE =
   /^procedural:\/\/(planks|parquet|tile|carpet|concrete|plain|wallpaper)\?colors=[0-9a-f]{6}(,[0-9a-f]{6}){0,7}$/i;
@@ -53,8 +57,7 @@ function oneOf<T extends string>(
 export function parseCatalogItem(body: unknown) {
   const b = record(body);
   const category = oneOf(b.category, 'Категорія', CATEGORIES);
-  const isOpening = category === 'door' || category === 'window';
-  const min = isOpening ? 30 : 1;
+  const min = isOpeningCategory(category) ? 30 : 1;
   const model = b.model_url ?? null;
   if (model !== null && (typeof model !== 'string' || !MODEL.test(model)))
     fail('Модель: недопустиме значення');
@@ -71,13 +74,18 @@ export function parseCatalogItem(body: unknown) {
 export function parseMaterial(body: unknown) {
   const b = record(body);
   const unit = oneOf(b.unit, 'Одиниця', UNITS);
+  const surface_type = oneOf(b.surface_type, 'Поверхня', SURFACES);
+  // Плінтус купують планками, а штуки інших поверхонь не мають сенсу.
+  if ((surface_type === 'baseboard') !== (unit === 'piece'))
+    fail('Плінтус рахується штуками, інші поверхні — ні');
   if (typeof b.texture_url !== 'string' || !TEXTURE.test(b.texture_url))
     fail('Текстура: недопустиме значення');
   return {
     name: name(b.name),
-    surface_type: oneOf(b.surface_type, 'Поверхня', SURFACES),
+    surface_type,
     unit,
-    // Квадратний метр завжди покриває один квадратний метр.
+    // Квадратний метр завжди покриває один квадратний метр. У плінтуса
+    // покриття — довжина планки в метрах.
     coverage_per_unit:
       unit === 'm2'
         ? 1

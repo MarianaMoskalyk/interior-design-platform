@@ -272,17 +272,30 @@ export function MaterialDialog({
           value={form.surface}
           disabled={!!value}
           options={entries(SURFACE_LABELS)}
-          onChange={(surface) => set({ surface })}
+          // Плінтус продається лише штуками, інші поверхні — не штуками.
+          onChange={(surface) =>
+            set({
+              surface,
+              unit:
+                surface === "baseboard"
+                  ? "piece"
+                  : form.unit === "piece"
+                    ? "m2"
+                    : form.unit,
+            })
+          }
         />
         <Select
           label="Продається"
           value={form.unit}
-          options={entries(UNIT_LABELS)}
+          options={entries(UNIT_LABELS).filter(
+            ([u]) => (u === "piece") === (form.surface === "baseboard"),
+          )}
           onChange={(unit) => set({ unit })}
         />
         <Field
-          label="Вистачає на"
-          unit="м²"
+          label={form.unit === "piece" ? "Довжина планки" : "Вистачає на"}
+          unit={form.unit === "piece" ? "м" : "м²"}
           value={form.unit === "m2" ? "1" : form.coverage}
           disabled={form.unit === "m2"}
           error={errors.coverage}

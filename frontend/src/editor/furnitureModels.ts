@@ -2,6 +2,7 @@ import { modelOf } from "../store/catalog";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { isDoubleDoor } from "./geometry";
+import type { OpeningKind } from "./geometry";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 // Моделі будуються з простих тіл і зливаються в одну геометрію з кольорами
@@ -188,8 +189,23 @@ const fallback = (w: number, d: number, h: number): Part[] => [
   { size: [w, h, d], at: [0, h / 2, 0], color: "#b9b6cf" },
 ];
 
+/** Лиштва отвору без дверей: тонка рамка по краю, без порога внизу. */
+function archParts(w: number, h: number, sill: number, wall: number): Part[] {
+  const f = 0.035;
+  const t = wall + 0.015;
+  const color = "#f3efe8";
+  const parts: Part[] = [
+    ...[-1, 1].map<Part>((s) => ({ size: [f, h, t], at: [(s * (w - f)) / 2, h / 2, 0], color })),
+    { size: [w, f, t], at: [0, h - f / 2, 0], color },
+  ];
+  // Отвір над підлогою (ніша, віконце) має й нижню грань.
+  if (sill > 0) parts.push({ size: [w, f, t], at: [0, f / 2, 0], color });
+  return parts;
+}
+
 /** Рама дверей чи вікна; центр унизу, z = 0 — середина стіни. */
-function openingParts(kind: "door" | "window", w: number, h: number, flip: boolean, wall: number): Part[] {
+function openingParts(kind: OpeningKind, w: number, h: number, flip: boolean, wall: number, sill: number): Part[] {
+  if (kind === "opening") return archParts(w, h, sill, wall);
   const f = 0.05;
   const t = wall + 0.02;
   const color = kind === "door" ? WOOD_DARK : "#f7f7f7";
@@ -219,9 +235,10 @@ function openingParts(kind: "door" | "window", w: number, h: number, flip: boole
   return frame;
 }
 
-export function openingGeometry(kind: "door" | "window", width: number, height: number, flip: boolean, wall: number) {
-  return cached(`${kind}:${width}:${height}:${flip}:${wall}`, () =>
-    openingParts(kind, width / 100, height / 100, flip, wall),
+export function openingGeometry(kind: OpeningKind, width: number, height: number, flip: boolean, wall: number, sill = 0) {
+  const low = kind === "opening" && sill > 0;
+  return cached(`${kind}:${width}:${height}:${flip}:${wall}:${low}`, () =>
+    openingParts(kind, width / 100, height / 100, flip, wall, sill),
   );
 }
 

@@ -3,6 +3,7 @@ import {
   DoorOpen,
   FlipHorizontal2,
   Grid2x2,
+  SquareDashedBottom,
   RotateCw,
   Trash2,
   X,
@@ -78,14 +79,22 @@ function OpeningProperties({ o }: { o: Opening }) {
   return (
     <Panel
       title={o.name}
-      icon={o.kind === "door" ? <DoorOpen size={18} /> : <Grid2x2 size={18} />}
+      icon={
+        o.kind === "door" ? (
+          <DoorOpen size={18} />
+        ) : o.kind === "opening" ? (
+          <SquareDashedBottom size={18} />
+        ) : (
+          <Grid2x2 size={18} />
+        )
+      }
       action={<Deselect />}
     >
       <h3 className="mb-2 text-[13px] font-semibold">Розмір</h3>
       <div className="grid grid-cols-3 gap-2">
         <NumberField label="Ширина" unit="см" value={o.width} min={30} max={1000} onCommit={(width) => update(o.id, { width })} />
         <NumberField label="Висота" unit="см" value={o.height} min={30} max={1000} onCommit={(height) => update(o.id, { height })} />
-        {o.kind === "window" && (
+        {o.kind !== "door" && (
           <NumberField label="Від підлоги" unit="см" value={o.sill} min={0} max={1000} onCommit={(sill) => update(o.id, { sill })} />
         )}
       </div>
