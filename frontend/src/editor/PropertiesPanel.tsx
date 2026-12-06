@@ -16,6 +16,7 @@ import type { Opening, SceneObject } from "./geometry";
 import { num } from "./format";
 import { boundsOf, edgesOf, round1 } from "./polygon";
 import RoomPanel from "./RoomPanel";
+import { isWallItem } from "../store/catalog";
 
 function Deselect() {
   const select = useRoomStore((s) => s.select);
@@ -39,6 +40,7 @@ function ObjectProperties({ o }: { o: SceneObject }) {
   const rooms = useRoomStore((s) => s.rooms);
   const b = boundsOf(rooms.flatMap((r) => r.points));
   const update = useRoomStore((s) => s.updateObject);
+  const wall = isWallItem(o.itemId);
   const size = (key: "width" | "depth" | "height", label: string) => (
     <NumberField
       label={label}
@@ -61,12 +63,23 @@ function ObjectProperties({ o }: { o: SceneObject }) {
       <div className="grid grid-cols-3 gap-2">
         <NumberField label="X" unit="см" value={o.x} min={b.minX} max={b.maxX} onCommit={(x) => update(o.id, { x })} />
         <NumberField label="Y" unit="см" value={o.y} min={b.minY} max={b.maxY} onCommit={(y) => update(o.id, { y })} />
-        <NumberField label="Поворот" unit="°" value={o.rotation} min={-360} max={360} onCommit={(rotation) => update(o.id, { rotation })} />
+        {wall ? (
+          <NumberField label="Від підлоги" unit="см" value={o.elevation ?? 0} min={0} max={2000} onCommit={(elevation) => update(o.id, { elevation })} />
+        ) : (
+          <NumberField label="Поворот" unit="°" value={o.rotation} min={-360} max={360} onCommit={(rotation) => update(o.id, { rotation })} />
+        )}
       </div>
+      {wall && (
+        <p className="mt-1 text-[12px] text-ink-2">
+          Висить на стіні: перетягніть, щоб перевісити на іншу. «Від підлоги» — висота нижнього краю.
+        </p>
+      )}
       <div className="mt-4 flex gap-2">
-        <Button className="flex-1" onClick={() => update(o.id, { rotation: o.rotation + 90 })}>
-          <RotateCw size={16} /> На 90°
-        </Button>
+        {!wall && (
+          <Button className="flex-1" onClick={() => update(o.id, { rotation: o.rotation + 90 })}>
+            <RotateCw size={16} /> На 90°
+          </Button>
+        )}
         <DeleteButton />
       </div>
     </Panel>

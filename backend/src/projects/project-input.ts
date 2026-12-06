@@ -139,6 +139,10 @@ function sceneObject(value: unknown, rooms: Room[]) {
     width: number(o.width, 'Ширина об’єкта', 1, 2000),
     depth: number(o.depth, 'Глибина об’єкта', 1, 2000),
     height: number(o.height, 'Висота об’єкта', 1, 2000),
+    // Картини й штори висять на стіні; у меблів поля немає.
+    ...(o.elevation !== undefined && {
+      elevation: number(o.elevation, 'Висота від підлоги', 0, 2000),
+    }),
   };
 }
 

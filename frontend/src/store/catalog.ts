@@ -56,6 +56,11 @@ export function modelOf(itemId: string): string {
     : (parseModel(item.model_url) ?? "");
 }
 
+/** Моделі, які висять на стіні, а не стоять на підлозі. */
+const WALL_MODELS = new Set(["painting", "curtains"]);
+export const isWallItem = (itemId: string) => WALL_MODELS.has(modelOf(itemId));
+export const isCurtains = (itemId: string) => modelOf(itemId) === "curtains";
+
 /** Повертає false, якщо каталог недоступний і лишився попередній. */
 export async function loadCatalog(): Promise<boolean> {
   try {

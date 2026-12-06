@@ -179,6 +179,44 @@ const BUILDERS: Record<string, (w: number, d: number, h: number) => Part[]> = {
     { shape: "sphere", size: [w, h * 0.4, d], at: [0, h * 0.62, 0], color: "#5c7d4f" },
     { shape: "sphere", size: [w * 0.75, h * 0.38, d * 0.75], at: [0, h * 0.81, 0], color: "#6d9060" },
   ],
+  painting: (w, d, h) => {
+    const f = Math.min(0.04, w * 0.08, h * 0.08); // ширина рами
+    const art = (x: number, y: number, pw: number, ph: number, color: string): Part => ({
+      size: [pw * (w - f * 2), ph * (h - f * 2), 0.004],
+      at: [x * (w - f * 2), f + y * (h - f * 2), d / 2 - 0.002],
+      color,
+    });
+    return [
+      { size: [w, h, d], at: [0, h / 2, 0], color: WOOD_DARK },
+      { size: [w - f * 2, h - f * 2, 0.006], at: [0, h / 2, d / 2 - 0.005], color: "#f2ede4" },
+      // Проста абстракція: кілька кольорових плям на полотні.
+      art(-0.18, 0.12, 0.5, 0.55, "#c98b6b"),
+      art(0.2, 0.45, 0.42, 0.42, "#6f8fa3"),
+      art(-0.05, 0.62, 0.3, 0.22, "#d8b45c"),
+    ];
+  },
+  curtains: (w, d, h) => {
+    const rod = 0.025;
+    const panel = Math.min(w * 0.32, 0.9); // ширина кожної зібраної штори
+    const folds = Math.max(3, Math.round(panel / 0.09));
+    const fold = panel / folds;
+    const fabric = "#cbbfae";
+    const drop = h - rod * 2;
+    return [
+      { size: [w, rod, rod], at: [0, h - rod / 2, 0], color: METAL },
+      ...[-1, 1].flatMap((side) =>
+        Array.from({ length: folds }, (_, i): Part => ({
+          size: [fold * 1.15, drop, d * 0.35],
+          at: [
+            side * (w / 2 - panel + fold * (i + 0.5)),
+            drop / 2,
+            (i % 2 ? -1 : 1) * d * 0.12,
+          ],
+          color: i % 2 ? fabric : "#d6cbbb",
+        })),
+      ),
+    ];
+  },
   rug: (w, d, h) => [
     { size: [w, h, d], at: [0, h / 2, 0], color: "#d8cfc2" },
     { size: [w * 0.9, h, d * 0.86], at: [0, h / 2 + 0.002, 0], color: "#e6dfd4" },

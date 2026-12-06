@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { BASEBOARD_CM } from "../calc/estimate";
 import { isOpeningCategory } from "./catalogData";
+import { isWallItem } from "../store/catalog";
 import type { Surface } from "../calc/estimate";
 import { beginAction, endAction } from "../store/history";
 import { useSync } from "../store/projectSync";
@@ -29,6 +30,7 @@ import { modifiers } from "./shortcuts";
 import { allowItemDrop, droppedItem } from "./dnd";
 import {
   holesIn,
+  nearestWall,
   rotationToYaw,
   toPlan,
   toWorld,
@@ -480,7 +482,30 @@ const SceneItem = memo(function SceneItem({
   const rotateObject = useRoomStore((s) => s.rotateObject);
   const orbit = useThree((s) => s.controls) as Orbit | null;
   const grab = useRef<{ dx: number; dy: number } | null>(null);
+  const camera = useThree((s) => s.camera);
   const [wx, wz] = toWorld(o.x, o.y);
+  const lift = (o.elevation ?? 0) / 100;
+  const onWall = isWallItem(o.itemId);
+  const rooms = useRoomStore((s) => s.rooms);
+  const showAll = useRoomStore((s) => s.showAllWalls);
+  // Стіна, на якій висить річ: сховали стіну — ховаємо й річ.
+  const wall = useMemo(() => {
+    if (!onWall) return null;
+    const place = nearestWall(o, rooms);
+    const room = rooms.find((r) => r.id === place.roomId)!;
+    return edgeOf(room.points, place.edge);
+  }, [onWall, o, rooms]);
+  useFrame(() => {
+    if (group && wall)
+      group.visible = showAll || wallFacesCamera(wall, camera.position);
+  });
+
+  // Настінний об'єкт ведемо по стінах, інші — по підлозі.
+  const wallPoint = (e: ThreeEvent<PointerEvent>) => {
+    const { rooms, showAllWalls } = useRoomStore.getState();
+    const hit = rayToWall(e.ray, rooms, camera, showAllWalls);
+    return hit && wallAnchor(hit, rooms);
+  };
 
   // Вибраний об'єкт можна тягнути по підлозі безпосередньо.
   const floorPoint = (e: ThreeEvent<PointerEvent>) => {
@@ -515,7 +540,7 @@ const SceneItem = memo(function SceneItem({
     const now = useRoomStore.getState().objects.find((x) => x.id === o.id);
     if (!now) return;
     const [nx, nz] = toWorld(now.x, now.y);
-    group.position.set(nx, 0, nz);
+    group.position.set(nx, (now.elevation ?? 0) / 100, nz);
     group.rotation.set(0, rotationToYaw(now.rotation), 0);
   };
 
@@ -523,7 +548,7 @@ const SceneItem = memo(function SceneItem({
     <>
       <group
         ref={setGroup}
-        position={[wx, 0, wz]}
+        position={[wx, lift, wz]}
         rotation={[0, rotationToYaw(o.rotation), 0]}
       >
         <mesh
@@ -541,7 +566,7 @@ const SceneItem = memo(function SceneItem({
             )?.axis;
             if (!selected || tool === "rotate" || axis || e.button !== 0)
               return;
-            const p = floorPoint(e);
+            const p = onWall ? wallPoint(e) : floorPoint(e);
             if (!p) return;
             e.stopPropagation();
             (e.target as Element).setPointerCapture(e.pointerId);
@@ -551,7 +576,7 @@ const SceneItem = memo(function SceneItem({
           }}
           onPointerMove={(e) => {
             if (!grab.current) return;
-            const p = floorPoint(e);
+            const p = onWall ? wallPoint(e) : floorPoint(e);
             if (p)
               dragObject(
                 o.id,

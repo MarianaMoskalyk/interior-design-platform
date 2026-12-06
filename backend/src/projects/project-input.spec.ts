@@ -64,9 +64,18 @@ describe('parseProjectInput', () => {
     ['від’ємна ціна', (p) => (p.materials[0].custom_price = -1)],
     ['дві підлоги', (p) => (p.materials[1].surface_type = 'floor')],
     ['невідомий тип прорізу', (p) => (p.scene_data.openings[0].kind = 'hole')],
+    ['від’ємна висота від підлоги', (p) => (p.scene_data.objects[0].elevation = -5)],
     ['неправильний колір плінтуса', (p) => (p.scene_data.rooms[0].colors.baseboard = 'white')],
   ])('відхиляє: %s', (_name, change) => {
     expect(broken(change)).toThrow();
+  });
+
+  it('зберігає висоту настінного об’єкта', () => {
+    const p: any = validProject();
+    p.scene_data.objects[0].elevation = 120;
+    expect(parseProjectInput(p).scene_data.objects[0]).toMatchObject({
+      elevation: 120,
+    });
   });
 
   it('приймає отвір без дверей і плінтус', () => {

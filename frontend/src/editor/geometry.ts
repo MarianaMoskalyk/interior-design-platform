@@ -36,7 +36,15 @@ export interface SceneObject {
   width: number; // см
   depth: number; // см
   height: number; // см
+  /** Висота низу над підлогою, см; є лише в настінних (картина, штори). */
+  elevation?: number;
 }
+
+/** Низ і верх об'єкта над підлогою, см. */
+export const verticalRange = (o: Pick<SceneObject, "height" | "elevation">) => {
+  const bottom = o.elevation ?? 0;
+  return { bottom, top: bottom + o.height };
+};
 
 /** Прямокутник із кутом у (x, y), см. */
 export const rectangle = (
@@ -319,6 +327,31 @@ export function nearestWall(p: Point, rooms: RoomShape[]): WallPlace {
     min = distance;
   }
   return best!;
+}
+
+/**
+ * Вішає об'єкт на найближчу до точки стіну: спиною до стіни, передом
+ * у кімнату. null — стіна коротша за об'єкт.
+ */
+export function mountOnWall<T extends SceneObject>(
+  o: T,
+  at: Point,
+  rooms: RoomShape[],
+): T | null {
+  const place = nearestWall(at, rooms);
+  const room = rooms.find((r) => r.id === place.roomId)!;
+  const e = edgeOf(room.points, place.edge);
+  if (o.width > e.length + 0.05) return null;
+  const half = o.width / 2;
+  const offset = Math.min(Math.max(place.offset, half), e.length - half);
+  // Нормаль стіни дивиться в кімнату, туди ж має дивитися перед (+Z моделі).
+  const d = o.depth / 2;
+  return {
+    ...o,
+    x: round1(e.a.x + e.tx * offset + e.nx * d),
+    y: round1(e.a.y + e.ty * offset + e.ny * d),
+    rotation: normalizeAngle((Math.atan2(-e.nx, e.ny) * 180) / Math.PI),
+  };
 }
 
 // --- Вільне місце для нового об'єкта ---

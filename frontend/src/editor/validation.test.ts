@@ -103,3 +103,28 @@ describe("перевірка планування", () => {
     expect(performance.now() - t).toBeLessThan(100);
   });
 });
+
+describe("картини й штори", () => {
+  const sofa = obj("s", { x: 300, y: 47 }); // упритул до стіни
+  const painting = obj("p", {
+    itemId: "painting", name: "Картина", x: 300, y: 2,
+    width: 90, depth: 4, height: 60, elevation: 120,
+  });
+  it("картина над диваном йому не заважає", () => {
+    expect(kinds([sofa, painting], [door()])).toEqual([]);
+  });
+  it("картина на рівні дивана з ним перетинається", () => {
+    expect(kinds([sofa, { ...painting, elevation: 10 }], [door()])).toEqual(["overlap"]);
+  });
+  it("штори не закривають вікно й не перетинаються з меблями", () => {
+    const curtains = obj("c", {
+      itemId: "curtains", name: "Штори", x: 150, y: 7.5,
+      width: 160, depth: 15, height: 250, elevation: 10,
+    });
+    expect(kinds([curtains, obj("a", { x: 150, y: 50, height: 120 })], [win(), door()])).toEqual(["window"]);
+    expect(kinds([curtains], [win(), door()])).toEqual([]);
+  });
+  it("картина вища за стелю", () => {
+    expect(kinds([{ ...painting, elevation: 230 }], [door()])).toEqual(["tall"]);
+  });
+});

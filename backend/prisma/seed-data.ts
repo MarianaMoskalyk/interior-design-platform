@@ -30,6 +30,8 @@ export const CATALOG_ITEMS = [
   item('floor-lamp', 'Торшер', 'decor', 40, 40, 160),
   item('plant', 'Рослина', 'decor', 50, 50, 120),
   item('rug', 'Килим', 'decor', 200, 140, 2),
+  item('painting', 'Картина', 'decor', 90, 4, 60),
+  item('curtains', 'Штори', 'decor', 200, 15, 250),
   item('door-single', 'Двері одинарні', 'door', 90, 10, 210),
   item('door-double', 'Двері подвійні', 'door', 140, 10, 210),
   item('window-single', 'Вікно', 'window', 120, 10, 140),

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   findFreeSpot,
   halfExtents,
+  mountOnWall,
   nearestWall,
   placeOpening,
   rectangle,
@@ -69,5 +70,28 @@ describe("двері й вікна", () => {
       edge: 1,
       offset: 200,
     });
+  });
+});
+
+describe("настінні об'єкти", () => {
+  const painting: SceneObject = {
+    id: "p", itemId: "painting", name: "Картина", x: 0, y: 0, rotation: 45,
+    width: 90, depth: 4, height: 60, elevation: 120,
+  };
+  it("спиною до стіни, передом у кімнату", () => {
+    expect(mountOnWall(painting, { x: 300, y: 30 }, rooms)).toMatchObject({
+      x: 300, y: 2, rotation: 0, elevation: 120,
+    });
+    expect(mountOnWall(painting, { x: 590, y: 100 }, rooms)).toMatchObject({
+      x: 598, y: 100, rotation: 90,
+    });
+  });
+  it("не виходить за край стіни", () => {
+    expect(mountOnWall(painting, { x: 10, y: 5 }, rooms)).toMatchObject({
+      x: 45, y: 2,
+    });
+  });
+  it("не вміщається на коротшій стіні", () => {
+    expect(mountOnWall({ ...painting, width: 700 }, { x: 300, y: 5 }, rooms)).toBeNull();
   });
 });

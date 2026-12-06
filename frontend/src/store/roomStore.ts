@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import {
   findFreeSpot,
+  holesIn,
+  mountOnWall,
   nearestSpot,
   nearestWall,
   normalizeAngle,
@@ -11,6 +13,7 @@ import {
   snapAngle,
   snapOffset,
   snapPosition,
+  wallAnchor,
 } from "../editor/geometry";
 import type {
   Opening,
@@ -23,7 +26,7 @@ import * as edit from "../editor/roomEdit";
 import type { Edited, Layout } from "../editor/roomEdit";
 import type { Surface } from "../calc/estimate";
 import { OBJECTS, OPENINGS, isOpeningCategory } from "../editor/catalogData";
-import { catalog } from "./catalog";
+import { catalog, isCurtains, isWallItem } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
 
 export type { Opening, SceneObject };
@@ -39,6 +42,9 @@ export interface SurfaceMaterial {
 }
 
 const SILL_CM = 80; // типова висота підвіконня
+const PICTURE_CENTER_CM = 150; // картини вішають центром на рівні очей
+const CURTAIN_GAP_CM = 10; // від карниза до стелі
+const CURTAIN_WIDER_CM = 40; // штори ширші за вікно
 const NO_SPACE = "На стінах немає вільного місця для цього елемента";
 
 export interface Room extends RoomShape {
@@ -128,6 +134,84 @@ function makeObject(item: CatalogItem, x = 0, y = 0, rotation = 0): SceneObject 
     depth: item.depth,
     height: item.height,
   };
+}
+
+/** Середина найдовшої ділянки стіни без прорізів і настінних речей. */
+function freeWallSpot(
+  room: Room,
+  rooms: Room[],
+  openings: Opening[],
+  objects: SceneObject[],
+) {
+  let best = { length: -1, x: 0, y: 0 };
+  room.points.forEach((_, edge) => {
+    const e = edgeOf(room.points, edge);
+    const busy: [number, number][] = holesIn(room, edge, openings, rooms).map(
+      (h) => [h.from, h.to],
+    );
+    for (const o of objects) {
+      if (!isWallItem(o.itemId)) continue;
+      const dx = o.x - e.a.x;
+      const dy = o.y - e.a.y;
+      const along = dx * e.tx + dy * e.ty;
+      if (Math.abs(dx * e.nx + dy * e.ny) > 20 || along < 0 || along > e.length)
+        continue;
+      busy.push([along - o.width / 2, along + o.width / 2]);
+    }
+    busy.sort((a, b) => a[0] - b[0]);
+    let from = 0;
+    for (const [a, b] of [...busy, [e.length, e.length] as [number, number]]) {
+      if (a - from > best.length) {
+        const mid = (from + a) / 2;
+        best = { length: a - from, x: e.a.x + e.tx * mid, y: e.a.y + e.ty * mid };
+      }
+      from = Math.max(from, b);
+    }
+  });
+  return { x: best.x, y: best.y };
+}
+
+/**
+ * Нова картина чи штори на стіні. Без точки: штори — на вільне вікно
+ * активної кімнати, картина — на середину найдовшої стіни. Рядок — причина,
+ * чому не вийшло.
+ */
+function hangItem(
+  item: CatalogItem,
+  at: { x: number; y: number } | undefined,
+  s: Pick<RoomStore, "rooms" | "objects" | "openings" | "activeRoomId">,
+): SceneObject | string {
+  const { rooms, objects, openings } = s;
+  const room = at ? ownerRoom(rooms, at) : activeRoom(s);
+  const high = room.height * 100;
+  const draft = makeObject(item);
+  if (draft.height > high)
+    return `«${item.name}» не поміщається в цю кімнату: вона нижча`;
+  let target = at;
+  if (!target && isCurtains(item.id)) {
+    const free = openings.find((w) => {
+      if (w.kind !== "window" || w.roomId !== room.id) return false;
+      const a = wallAnchor(w, rooms);
+      return !objects.some(
+        (o) => isCurtains(o.itemId) && Math.hypot(o.x - a.x, o.y - a.y) < 50,
+      );
+    });
+    if (free) {
+      target = wallAnchor(free, rooms);
+      draft.width = Math.min(
+        free.width + CURTAIN_WIDER_CM,
+        edgeOf(room.points, free.edge).length,
+      );
+    }
+  }
+  target ??= freeWallSpot(room, rooms, openings, objects);
+  draft.elevation = isCurtains(item.id)
+    ? Math.max(0, high - CURTAIN_GAP_CM - draft.height)
+    : Math.max(0, Math.min(PICTURE_CENTER_CM - draft.height / 2, high - draft.height));
+  return (
+    mountOnWall(draft, target, at ? rooms : [room]) ??
+    `«${item.name}» не поміщається на цій стіні`
+  );
 }
 
 function makeOpening(
@@ -321,6 +405,19 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       set({ notice: NO_SPACE });
       return;
     }
+    if (isWallItem(item.id)) {
+      const placed = hangItem(item, at, get());
+      if (typeof placed === "string") set({ notice: placed });
+      else
+        set({
+          objects: [...objects, placed],
+          selectedId: placed.id,
+          activeRoomId: ownerRoom(rooms, placed).id,
+          part: null,
+          notice: null,
+        });
+      return;
+    }
     const room = at ? ownerRoom(rooms, at) : activeRoom(get());
     const start = at ?? innerPoint(room.points);
     const draft = makeObject(item, start.x, start.y);
@@ -350,6 +447,26 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     if (!current) return;
     const next = { ...current, ...patch };
     next.rotation = normalizeAngle(next.rotation);
+    if (isWallItem(current.itemId)) {
+      // Настінний об'єкт лишається на стіні; поворот задає сама стіна.
+      const hung = mountOnWall(next, next, rooms);
+      const high = hung && ownerRoom(rooms, hung).height * 100;
+      if (!hung || !high || next.height > high + 0.05) {
+        if (!patch.x && !patch.y)
+          set({ notice: "З такими розмірами об'єкт не поміститься на стіні" });
+        return;
+      }
+      const elevation = Math.min(
+        Math.max(0, next.elevation ?? 0),
+        Math.round((high - next.height) * 10) / 10,
+      );
+      set({
+        objects: objects.map((o) =>
+          o.id === id ? { ...hung, elevation } : o,
+        ),
+      });
+      return;
+    }
     const room = ownerRoom(rooms, next);
     const moved = next.x !== current.x || next.y !== current.y;
     const tooTall =
@@ -379,7 +496,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     const { objects, rooms, snap, updateObject } = get();
     const o = objects.find((x) => x.id === id);
     if (!o) return;
-    if (!snap || free) {
+    if (!snap || free || isWallItem(o.itemId)) {
       updateObject(id, { x: at.x ?? o.x, y: at.y ?? o.y });
       return;
     }
@@ -402,7 +519,9 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   },
 
   rotateObject: (id, rotation, free) => {
-    const { snap, updateObject } = get();
+    const { snap, updateObject, objects } = get();
+    const o = objects.find((x) => x.id === id);
+    if (!o || isWallItem(o.itemId)) return; // повернутий до кімнати завжди
     updateObject(id, { rotation: snap && !free ? snapAngle(rotation) : rotation });
   },
 
@@ -412,7 +531,17 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     const object = objects.find((o) => o.id === selectedId);
     if (object) {
       const copy = { ...object, id, x: object.x + 20, y: object.y + 20 };
-      const placed = nearestSpot(copy, ownerRoom(rooms, object).points);
+      let placed: SceneObject | null;
+      if (isWallItem(object.itemId)) {
+        // Копію зсуваємо вздовж тієї самої стіни.
+        const a = (object.rotation * Math.PI) / 180;
+        const step = object.width + 20;
+        placed = mountOnWall(
+          copy,
+          { x: object.x + Math.cos(a) * step, y: object.y + Math.sin(a) * step },
+          rooms,
+        );
+      } else placed = nearestSpot(copy, ownerRoom(rooms, object).points);
       if (placed) set({ objects: [...objects, placed], selectedId: id });
       return;
     }

@@ -92,7 +92,8 @@ const isObject = (v: unknown): v is SceneObject =>
   isNumber(v.rotation) &&
   isSize(v.width) &&
   isSize(v.depth) &&
-  isSize(v.height);
+  isSize(v.height) &&
+  (v.elevation === undefined || isNumber(v.elevation, 0, 2000));
 
 const isOpening = (v: unknown): v is Opening =>
   isRecord(v) &&

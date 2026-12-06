@@ -5,12 +5,13 @@ import {
   isFlat,
   ownerRoom,
   transform,
+  verticalRange,
   wallAnchor,
 } from "./geometry";
 import type { Opening, RoomShape, SceneObject } from "./geometry";
 import { shapeInside } from "./polygon";
 import type { Vec } from "./polygon";
-import { modelOf } from "../store/catalog";
+import { isCurtains, modelOf } from "../store/catalog";
 
 // Пошук помилок планування. Чисті функції: без React і Three.js.
 
@@ -76,8 +77,23 @@ export function doorSwing(o: Opening, rooms: RoomShape[]): Vec[][] {
 const CHAIRS = new Set(["chair", "bar-stool"]);
 const TABLES = new Set(["dining-table", "coffee-table"]);
 
-/** Стілець, засунутий під стіл, — це нормально. */
+/** Чи займають об'єкти спільну висоту: картина над диваном не заважає йому. */
+const sameHeight = (
+  a: Pick<SceneObject, "height" | "elevation">,
+  b: Pick<SceneObject, "height" | "elevation">,
+) => {
+  const A = verticalRange(a);
+  const B = verticalRange(b);
+  return Math.min(A.top, B.top) - Math.max(A.bottom, B.bottom) > TOUCH_CM;
+};
+
+/**
+ * Стілець, засунутий під стіл, — це нормально. Штори м'які й висять перед
+ * меблями біля вікна, тож теж нікому не заважають.
+ */
 const mayOverlap = (a: SceneObject, b: SceneObject) =>
+  isCurtains(a.itemId) ||
+  isCurtains(b.itemId) ||
   (CHAIRS.has(modelOf(a.itemId)) && TABLES.has(modelOf(b.itemId))) ||
   (CHAIRS.has(modelOf(b.itemId)) && TABLES.has(modelOf(a.itemId)));
 
@@ -103,7 +119,10 @@ export function findIssues(
 
   for (const { o: door, zones } of doors)
     for (const { o, shape } of solid)
-      if (zones.some((z) => polygonsOverlap(shape, z)))
+      if (
+        sameHeight(o, { height: door.height, elevation: 0 }) &&
+        zones.some((z) => polygonsOverlap(shape, z))
+      )
         add("error", "door", `«${o.name}» перекриває «${door.name}»`, [
           o.id,
           door.id,
@@ -113,7 +132,11 @@ export function findIssues(
     for (let j = i + 1; j < solid.length; j++) {
       const a = solid[i];
       const b = solid[j];
-      if (!mayOverlap(a.o, b.o) && polygonsOverlap(a.shape, b.shape))
+      if (
+        !mayOverlap(a.o, b.o) &&
+        sameHeight(a.o, b.o) &&
+        polygonsOverlap(a.shape, b.shape)
+      )
         add("error", "overlap", `«${a.o.name}» і «${b.o.name}» перетинаються`, [
           a.o.id,
           b.o.id,
@@ -124,7 +147,7 @@ export function findIssues(
     const room = ownerRoom(rooms, o);
     if (!shapeInside(room.points, footprint(o), TOUCH_CM + 0.5))
       add("error", "outside", `«${o.name}» виходить за межі кімнати`, [o.id]);
-    if (o.height > room.height * 100 + TOUCH_CM)
+    if (verticalRange(o).top > room.height * 100 + TOUCH_CM)
       add("error", "tall", `«${o.name}» вищий за стелю`, [o.id]);
   }
 
@@ -150,7 +173,11 @@ export function findIssues(
       rotation,
     );
     for (const { o, shape } of solid)
-      if (o.height > w.sill + TOUCH_CM && polygonsOverlap(shape, zone))
+      if (
+        !isCurtains(o.itemId) &&
+        sameHeight(o, { height: w.height, elevation: w.sill }) &&
+        polygonsOverlap(shape, zone)
+      )
         add("warning", "window", `«${o.name}» закриває «${w.name}»`, [
           o.id,
           w.id,

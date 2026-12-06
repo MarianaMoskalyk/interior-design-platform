@@ -77,7 +77,7 @@ export function renderRoom(project: SavedScene, scale = 1): string {
         paint,
       );
       const [x, z] = toWorld(o.x, o.y);
-      mesh.position.set(x, 0, z);
+      mesh.position.set(x, (o.elevation ?? 0) / 100, z);
       mesh.rotation.y = rotationToYaw(o.rotation);
       scene.add(mesh);
     }
