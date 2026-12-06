@@ -66,11 +66,24 @@
 interior-design-platform/
 ├── frontend/        # Клієнтська частина
 ├── backend/         # Серверна частина
+├── docker-compose.yml  # Уся система в контейнерах
 ├── .gitignore
 └── README.md
 ```
 
 ## Встановлення та запуск
+
+### Уся система в Docker
+
+Потрібен лише Docker Desktop (має бути увімкнений). У корені проєкту скопіюйте `.env.example` у `.env`, впишіть `JWT_SECRET` (команда для нього є у файлі) і виконайте:
+
+```bash
+docker compose up --build
+```
+
+Запускаються три контейнери: PostgreSQL, сервер NestJS (під час старту застосовує міграції й заповнює каталог) і nginx із клієнтом, який передає запити `/api` серверу. Застосунок відкривається на http://localhost:8080. Зупинити: `docker compose down`; дані бази зберігаються в томі `postgres_data`.
+
+### Для розробки
 
 Потрібні Node.js 22 і Docker Desktop (має бути увімкнений).
 

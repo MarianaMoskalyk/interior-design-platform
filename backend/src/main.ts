@@ -9,8 +9,8 @@ async function bootstrap() {
     bodyParser: false,
   });
   configureApp(app);
-  // Поки немає входу, сервер доступний лише з цього комп'ютера.
-  await app.listen(process.env.PORT ?? 3000, '127.0.0.1');
+  // Локально сервер слухає лише цей комп'ютер; у контейнері HOST=0.0.0.0.
+  await app.listen(process.env.PORT ?? 3000, process.env.HOST ?? '127.0.0.1');
 }
 
 bootstrap().catch((e) => {

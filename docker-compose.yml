@@ -1,0 +1,37 @@
+# Уся система однією командою: docker compose up --build
+# Перед першим запуском скопіюйте .env.example у .env і задайте JWT_SECRET.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: roomplan
+      POSTGRES_PASSWORD: roomplan_dev_password
+      POSTGRES_DB: roomplan_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roomplan -d roomplan_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://roomplan:roomplan_dev_password@db:5432/roomplan_db?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Задайте JWT_SECRET у файлі .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
