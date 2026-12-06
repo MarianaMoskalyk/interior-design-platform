@@ -9,7 +9,7 @@ describe("дані проєкту", () => {
   it("сцена не змінюється після збереження й відкриття", () => {
     const s = useRoomStore.getState();
     const back = parseProject(json(toInput(s)));
-    expect(back).toEqual({ projectName: s.projectName, ...mergeFloors(s) });
+    expect(back).toEqual({ projectName: s.projectName, roof: s.roof, ...mergeFloors(s) });
   });
 
   it("зберігає кілька поверхів, старі проєкти відкриває як один поверх", () => {
@@ -22,7 +22,7 @@ describe("дані проєкту", () => {
     const back = parseProject(json(toInput(s)))!;
     expect(back.floors).toEqual(s.floors);
     expect(back.rooms).toHaveLength(before * 2);
-    expect(back).toEqual({ projectName: s.projectName, ...mergeFloors(s) });
+    expect(back).toEqual({ projectName: s.projectName, roof: s.roof, ...mergeFloors(s) });
     // Невідомий поверх — дані пошкоджено.
     const broken = json(toInput(s));
     broken.scene_data.rooms[0].floor = "nope";
@@ -98,5 +98,35 @@ describe("дані проєкту", () => {
     const p = json(toInput(useRoomStore.getState()));
     change(p);
     expect(parseProject(p)).toBeNull();
+  });
+});
+
+describe("дах", () => {
+  it("зберігає дах із покрівлею й рахує її в кошторисі", async () => {
+    const { buildEstimate } = await import("../estimate/estimateList");
+    const store = useRoomStore.getState();
+    store.setRoof({ kind: "gable", pitch: 30 });
+    useRoomStore.getState().setRoofMaterial("roof-metal");
+    const s = useRoomStore.getState();
+    expect(s.showRoof).toBe(true);
+    const input = json(toInput(s));
+    expect(input.scene_data.roof).toEqual({
+      kind: "gable",
+      pitch: 30,
+      overhang: 40,
+      color: "#7a2e2a",
+    });
+    const back = parseProject(input)!;
+    expect(back.roof).toEqual(s.roof);
+    const e = buildEstimate(back);
+    const row = e.materials.find((m) => m.surface === "roof")!;
+    expect(row).toMatchObject({ room: "Дах", material: "Металочерепиця", unit: "м²" });
+    expect(row.cost).toBe(row.quantity! * 380);
+    expect(e.rooms.at(-1)!.name).toBe("Дах");
+    // Покрівля без даху — дані пошкоджено.
+    delete input.scene_data.roof;
+    expect(parseProject(input)).toBeNull();
+    useRoomStore.getState().setRoof(null);
+    expect(useRoomStore.getState().roof).toBeNull();
   });
 });

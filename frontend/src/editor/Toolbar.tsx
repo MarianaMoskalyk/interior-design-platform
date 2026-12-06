@@ -1,6 +1,7 @@
 import {
   Contrast,
   Eye,
+  House,
   Magnet,
   Moon,
   MousePointer2,
@@ -21,6 +22,9 @@ export default function Toolbar({ view }: { view: ViewMode }) {
   const evening = useRoomStore((s) => s.evening);
   const toggleEvening = useRoomStore((s) => s.toggleEvening);
   const shadows = useRoomStore((s) => s.shadows);
+  const hasRoof = useRoomStore((s) => s.roof !== null);
+  const showRoof = useRoomStore((s) => s.showRoof);
+  const toggleRoof = useRoomStore((s) => s.toggleRoof);
   const toggleShadows = useRoomStore((s) => s.toggleShadows);
   const hasSelection = useRoomStore(
     (s) => s.selectedId !== null || s.part?.kind === "corner",
@@ -62,6 +66,11 @@ export default function Toolbar({ view }: { view: ViewMode }) {
           <IconButton label={shadows ? "Вимкнути тіні" : "Увімкнути тіні"} active={shadows} onClick={toggleShadows}>
             <Contrast size={18} />
           </IconButton>
+          {hasRoof && (
+            <IconButton label={showRoof ? "Сховати дах" : "Показати дах"} active={showRoof} onClick={toggleRoof}>
+              <House size={18} />
+            </IconButton>
+          )}
         </>
       )}
       <IconButton label="Видалити вибране (Delete)" disabled={!hasSelection} onClick={removeSelected}>

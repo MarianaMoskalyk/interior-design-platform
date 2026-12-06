@@ -101,9 +101,24 @@ export default function CalculationPanel() {
             {uah2(estimate.total)}
           </span>
         </div>
-        {many && (
+        {scene.roof && (
+          <p className="mt-2 px-3 flex items-baseline justify-between gap-2 text-[13px]">
+            <span>
+              Покрівля даху{" "}
+              <span className="text-ink-2 tabular-nums">{num2(scene.roof.area)} м²</span>
+            </span>
+            <span className="tabular-nums whitespace-nowrap">
+              {scene.roof.cost !== null
+                ? uah2(scene.roof.cost)
+                : scene.roof.quantity === null
+                  ? "покрівлю не вибрано"
+                  : "ціну не задано"}
+            </span>
+          </p>
+        )}
+        {(many || scene.roof) && (
           <p className="mt-2 px-3 flex items-baseline justify-between gap-2 text-[13px] font-semibold">
-            Усі кімнати
+            {scene.roof ? "Увесь будинок" : "Усі кімнати"}
             <span className="tabular-nums whitespace-nowrap">
               {scene.hasUnknownCost && "без невідомих цін: "}
               {uah2(scene.total)}

@@ -8,7 +8,12 @@ import { catalog } from "../store/catalog";
 import type { FinishSurface, Surface } from "../calc/estimate";
 import { FIRST_FLOOR, MAX_FLOORS, contentOf, mergeFloors } from "../store/floors";
 import type { Building, Floor } from "../store/floors";
-import type { Room, SceneSlice, SurfaceMaterial } from "../store/roomStore";
+import type { Room, Roof, SceneSlice, SurfaceMaterial } from "../store/roomStore";
+import { OVERHANG, PITCH } from "../calc/roof";
+import type { RoofShape } from "../calc/roof";
+
+/** Матеріал покрівлі зберігаємо як матеріал «кімнати» з цим id. */
+export const ROOF_ID = "roof";
 
 // Перетворення між станом редактора й даними API.
 const NO_COLOR = "#eeeae3";
@@ -48,6 +53,8 @@ export interface ProjectInput {
     version: 2;
     /** Поверхи знизу вгору; у старих проєктах їх немає — один поверх. */
     floors?: Floor[];
+    /** Без поля — будинок без даху. */
+    roof?: RoofShape & { color: string };
     rooms: (RoomShape & {
       colors: Record<FinishSurface, string>;
       work?: SavedWork;
@@ -57,7 +64,7 @@ export interface ProjectInput {
   };
   materials: {
     room_id: string;
-    surface_type: Surface;
+    surface_type: Surface | "roof";
     material_id: string;
     custom_price: number | null;
   }[];
@@ -73,6 +80,7 @@ export interface ProjectDto {
 /** Увесь будинок: кімнати й меблі позначені поверхом. */
 export interface SavedScene extends Building<Room> {
   projectName: string;
+  roof: Roof | null;
 }
 
 /** Стан редактора: поточний поверх окремо від решти. */
@@ -99,8 +107,27 @@ export function toInput(scene: SavedScene | EditorScene): ProjectInput {
       })),
       objects: s.objects,
       openings: s.openings,
+      ...(scene.roof && {
+        roof: {
+          kind: scene.roof.kind,
+          pitch: scene.roof.pitch,
+          overhang: scene.roof.overhang,
+          color: scene.roof.color,
+        },
+      }),
     },
-    materials: s.rooms.flatMap((room) =>
+    materials: [
+      ...(scene.roof?.materialId
+        ? [
+            {
+              room_id: ROOF_ID,
+              surface_type: "roof" as const,
+              material_id: scene.roof.materialId,
+              custom_price: scene.roof.customPrice,
+            },
+          ]
+        : []),
+      ...s.rooms.flatMap((room) =>
       SURFACES.flatMap((surface_type) => {
         const { materialId, customPrice } = room.surfaces[surface_type];
         return materialId
@@ -115,6 +142,31 @@ export function toInput(scene: SavedScene | EditorScene): ProjectInput {
           : [];
       }),
     ),
+    ],
+  };
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Дах; undefined — даху немає, null — дані пошкоджено. */
+function parseRoof(v: unknown): Roof | null | undefined {
+  if (v === undefined) return undefined;
+  if (
+    !isRecord(v) ||
+    (v.kind !== "flat" && v.kind !== "gable") ||
+    !isNumber(v.pitch, PITCH.min, PITCH.max) ||
+    !isNumber(v.overhang, OVERHANG.min, OVERHANG.max) ||
+    !isText(v.color) ||
+    !HEX.test(v.color)
+  )
+    return null;
+  return {
+    kind: v.kind,
+    pitch: v.pitch,
+    overhang: v.overhang,
+    color: v.color,
+    materialId: null,
+    customPrice: null,
   };
 }
 
@@ -283,8 +335,18 @@ export function parseProject(raw: unknown): SavedScene | null {
   const roomOf = (id: unknown) => rooms.find((r) => r.id === id);
   if (openings.some((o) => !roomOf(o.roomId)?.points[o.edge])) return null;
 
+  const roof = parseRoof(scene.roof);
+  if (roof === null) return null;
   for (const m of raw.materials as unknown[]) {
     if (!isRecord(m) || !isText(m.material_id)) return null;
+    if (m.room_id === ROOF_ID) {
+      const price = m.custom_price;
+      if (!roof || m.surface_type !== "roof" || !(price === null || isNumber(price, 0)))
+        return null;
+      roof.materialId = m.material_id;
+      roof.customPrice = price;
+      continue;
+    }
     const room = roomOf(m.room_id);
     const surface = SURFACES.find((s) => s === m.surface_type);
     const price = m.custom_price;
@@ -297,7 +359,14 @@ export function parseProject(raw: unknown): SavedScene | null {
         catalog.materials.find((x) => x.id === m.material_id)?.colors[0] ??
         NO_COLOR;
   }
-  return { projectName: raw.name, floors, rooms, objects, openings };
+  return {
+    projectName: raw.name,
+    floors,
+    rooms,
+    objects,
+    openings,
+    roof: roof ?? null,
+  };
 }
 
 /** Порожня кімната з дверима для нового проєкту. */

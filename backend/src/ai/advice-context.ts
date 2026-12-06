@@ -15,6 +15,7 @@ const SURFACE = {
   baseboard: 'плінтус',
   primer: 'ґрунтовка',
   putty: 'шпаклівка',
+  roof: 'покрівля',
 } as const;
 
 export interface RoomForAi extends Pick<ProjectInput, 'scene_data'> {

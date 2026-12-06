@@ -15,7 +15,10 @@ import type { Point } from './room-geometry.js';
 export const SURFACES = ['floor', 'wall', 'ceiling', 'baseboard'] as const;
 export type Surface = (typeof SURFACES)[number];
 /** Поверхні, яким призначають матеріал: ще й підготовка під оздоблення. */
-export const MATERIAL_SURFACES = [...SURFACES, 'primer', 'putty'] as const;
+const ROOM_SURFACES = [...SURFACES, 'primer', 'putty'] as const;
+export const MATERIAL_SURFACES = [...ROOM_SURFACES, 'roof'] as const;
+/** Матеріал покрівлі прив’язано не до кімнати, а до даху. */
+export const ROOF_ID = 'roof';
 const MAX_COATS = 4;
 
 const MAX_ITEMS = 500;
@@ -101,7 +104,7 @@ function parseWork(value: unknown, edges: number) {
     const raw = record(w.surfaces, 'Обсяг робіт');
     const surfaces: NonNullable<typeof work.surfaces> = {};
     for (const [key, v] of Object.entries(raw)) {
-      const s = oneOf(key, 'Поверхня', MATERIAL_SURFACES);
+      const s = oneOf(key, 'Поверхня', ROOM_SURFACES);
       const item = record(v, 'Обсяг робіт');
       const out: { coats?: number; walls?: number[]; area?: number } = {};
       if (item.coats !== undefined) {
@@ -127,6 +130,20 @@ function parseWork(value: unknown, edges: number) {
 }
 
 const MAX_FLOORS = 6;
+
+/** Дах над верхнім поверхом; без поля — будинку без даху. */
+function parseRoof(value: unknown) {
+  if (value === undefined) return undefined;
+  const r = record(value, 'Дах');
+  const color = text(r.color, 'Колір даху', 7);
+  if (!/^#[0-9a-f]{6}$/i.test(color)) fail('Колір даху: очікується #rrggbb');
+  return {
+    kind: oneOf(r.kind, 'Вид даху', ['flat', 'gable'] as const),
+    pitch: number(r.pitch, 'Кут схилу', 10, 50),
+    overhang: number(r.overhang, 'Звис даху', 0, 100),
+    color,
+  };
+}
 
 /** Поверхи знизу вгору; без списку — один поверх, як у старих проєктах. */
 function parseFloors(value: unknown) {
@@ -281,6 +298,7 @@ export function parseProjectInput(body: unknown) {
   if (scene.version !== 2)
     fail('Сцена: інша версія. Оновіть сторінку редактора');
   const floors = parseFloors(scene.floors);
+  const roof = parseRoof(scene.roof);
   const rooms = parseRooms(scene.rooms, floors);
   const objects = list(scene.objects, 'Об’єкти').map((o) =>
     sceneObject(o, rooms, floors),
@@ -295,8 +313,14 @@ export function parseProjectInput(body: unknown) {
     materials.map((m) => `${m.room_id}:${m.surface_type}`),
     'Матеріали поверхонь',
   );
-  if (materials.some((m) => !rooms.some((r) => r.id === m.room_id)))
-    fail('Матеріал: немає такої кімнати');
+  for (const m of materials) {
+    // Покрівля — лише для даху, і в даху немає інших поверхонь.
+    const forRoof = m.room_id === ROOF_ID;
+    if (forRoof !== (m.surface_type === 'roof'))
+      fail('Покрівля: лише для даху');
+    if (forRoof ? !roof : !rooms.some((r) => r.id === m.room_id))
+      fail(forRoof ? 'Покрівля: у проєкті немає даху' : 'Матеріал: немає такої кімнати');
+  }
 
   // Габарити рахуємо самі, щоб вони завжди відповідали кімнатам.
   const ground = rooms.filter((r) => r.floor === floors?.[0].id);
@@ -310,6 +334,7 @@ export function parseProjectInput(body: unknown) {
     scene_data: {
       version: 2 as const,
       ...(floors && { floors }),
+      ...(roof && { roof }),
       rooms,
       objects,
       openings,

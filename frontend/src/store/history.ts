@@ -17,6 +17,7 @@ const snapshot = (s: SceneSlice): SceneSlice => ({
   floors: s.floors,
   activeFloorId: s.activeFloorId,
   others: s.others,
+  roof: s.roof,
 });
 
 const sameRefs = (a: SceneSlice, b: SceneSlice) =>
@@ -25,7 +26,8 @@ const sameRefs = (a: SceneSlice, b: SceneSlice) =>
   a.openings === b.openings &&
   a.floors === b.floors &&
   a.activeFloorId === b.activeFloorId &&
-  a.others === b.others;
+  a.others === b.others &&
+  a.roof === b.roof;
 
 const sameValue = (a: SceneSlice, b: SceneSlice) =>
   JSON.stringify(snapshot(a)) === JSON.stringify(snapshot(b));

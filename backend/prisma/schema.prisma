@@ -37,6 +37,8 @@ enum SurfaceType {
   /// Підготовка під оздоблення стін і стелі при новому ремонті
   primer
   putty
+  /// Покрівля даху; у project_materials її room_id — "roof"
+  roof
 
   @@map("surface_type")
 }

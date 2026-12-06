@@ -74,11 +74,12 @@ export default function SharedPage() {
 function View() {
   const projectName = useRoomStore((s) => s.projectName);
   const building = useBuilding();
+  const roof = useRoomStore((s) => s.roof);
   const { rooms } = building;
   const notice = useRoomStore((s) => s.notice);
   const estimate = useMemo(
-    () => buildEstimate({ projectName, ...building }),
-    [projectName, building],
+    () => buildEstimate({ projectName, roof, ...building }),
+    [projectName, roof, building],
   );
   return (
     <div className="h-full overflow-y-auto bg-surface text-ink font-sans">

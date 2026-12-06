@@ -26,6 +26,7 @@ import { WALL_THICKNESS as T, flatGeometry, wallGeometry } from "./wallGeometry"
 import { furnitureGeometry, lampOf, openingGeometry } from "./furnitureModels";
 import { SceneLights } from "./SceneLights";
 import { LowerFloors } from "./LowerFloors";
+import { RoofView } from "./RoofView";
 import { SEVERITY_COLOR, useSeverity } from "./useIssues";
 import type { Severity } from "./useIssues";
 import { modifiers } from "./shortcuts";
@@ -391,7 +392,10 @@ function WallItem({
   const rooms = useRoomStore((s) => s.rooms);
   const openings = useRoomStore((s) => s.openings);
   const selectedId = useRoomStore((s) => s.selectedId);
-  const showAll = useRoomStore((s) => s.showAllWalls);
+  // Під дахом будинок видно ззовні, тож стіни не ховаємо.
+  const showAll = useRoomStore(
+    (s) => s.showAllWalls || (s.showRoof && s.roof !== null),
+  );
   const chosen = useRoomStore(
     (s) =>
       s.part?.kind === "wall" &&
@@ -775,6 +779,7 @@ export default function Room3DScene() {
         <color attach="background" args={["#ecedf5"]} />
         <SceneLights />
         <LowerFloors />
+        <RoofView />
         {rooms.map((r) => (
           <RoomItem key={r.id} room={r} onPick={pick} />
         ))}

@@ -28,6 +28,8 @@ import { DEFAULT_COATS, FULL_WORK } from "../calc/estimate";
 import { FIRST_FLOOR, MAX_FLOORS, switchFloor } from "./floors";
 import type { FloorSlice } from "./floors";
 import type { Renovation, Surface, SurfaceWork } from "../calc/estimate";
+import { OVERHANG, PITCH } from "../calc/roof";
+import type { RoofShape } from "../calc/roof";
 import { OBJECTS, OPENINGS, isOpeningCategory } from "../editor/catalogData";
 import { catalog, isCeilingItem, isCurtains, isWallItem } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
@@ -69,7 +71,17 @@ export interface RoomPart {
  * Частина стану, яку зберігаємо й можемо скасувати. rooms, objects і
  * openings — поточний поверх, решта поверхів — в others.
  */
-export type SceneSlice = FloorSlice<Room>;
+export interface SceneSlice extends FloorSlice<Room> {
+  /** Дах над верхнім поверхом; null — без даху. */
+  roof: Roof | null;
+}
+
+/** Дах і його покрівля. */
+export interface Roof extends RoofShape {
+  materialId: string | null;
+  color: string;
+  customPrice: number | null;
+}
 
 export interface RoomStore extends SceneSlice {
   projectName: string;
@@ -103,6 +115,14 @@ export interface RoomStore extends SceneSlice {
   addFloor: () => void;
   renameFloor: (id: string, name: string) => void;
   removeFloor: (id: string) => void;
+  /** Форма даху; null прибирає дах. */
+  setRoof: (shape: Partial<RoofShape> | null) => void;
+  setRoofMaterial: (materialId: string | null) => void;
+  setRoofColor: (color: string) => void;
+  setRoofPrice: (price: number | null) => void;
+  /** Показувати дах у 3D. */
+  showRoof: boolean;
+  toggleRoof: () => void;
   /** Точка плану в см; без неї елемент стає на вільне місце. */
   addItem: (item: CatalogItem, at?: { x: number; y: number }) => void;
   updateObject: (
@@ -302,6 +322,9 @@ const makeSurfaces = (
   putty: makeSurface("putty"),
 });
 
+/** Колір даху без вибраної покрівлі. */
+export const ROOF_COLOR = "#8a4b3c";
+
 // Приклад кімнати для роботи без сервера.
 const START_ROOM: Room = {
   id: "room-1",
@@ -342,6 +365,8 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   floors: [FIRST_FLOOR],
   activeFloorId: FIRST_FLOOR.id,
   others: {},
+  roof: null,
+  showRoof: false,
   rooms: [START_ROOM],
   objects: [
     makeObject(byId("rug"), 300, 210),
@@ -499,6 +524,37 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       return { floors: s.floors.filter((f) => f.id !== id), others };
     });
   },
+
+  setRoof: (shape) =>
+    set((s) => {
+      if (shape === null) return { roof: null, showRoof: false };
+      const roof: Roof = s.roof ?? {
+        kind: "gable",
+        pitch: PITCH.initial,
+        overhang: OVERHANG.initial,
+        ...pickMaterial(null),
+        color: ROOF_COLOR,
+      };
+      // Новий дах одразу показуємо, щоб було видно, що він з'явився.
+      return { roof: { ...roof, ...shape }, showRoof: s.roof ? s.showRoof : true };
+    }),
+
+  setRoofMaterial: (materialId) =>
+    set((s) => {
+      if (!s.roof) return {};
+      const m = pickMaterial(materialId);
+      return {
+        roof: { ...s.roof, ...m, color: m.materialId ? m.color : s.roof.color },
+      };
+    }),
+
+  setRoofColor: (color) =>
+    set((s) => (s.roof ? { roof: { ...s.roof, color } } : {})),
+
+  setRoofPrice: (customPrice) =>
+    set((s) => (s.roof ? { roof: { ...s.roof, customPrice } } : {})),
+
+  toggleRoof: () => set((s) => ({ showRoof: !s.showRoof })),
 
   addItem: (item, at) => {
     const { rooms, objects, openings, snap } = get();

@@ -115,7 +115,7 @@ describe('parseProjectInput', () => {
     ['стіни для підлоги', { surfaces: { floor: { walls: [0] } } }],
     ['неіснуюча стіна', { surfaces: { wall: { walls: [4] } } }],
     ['порожній список стін', { surfaces: { wall: { walls: [] } } }],
-    ['невідома поверхня', { surfaces: { roof: { coats: 1 } } }],
+    ['невідома поверхня', { surfaces: { roof: { coats: 1 } } }], // покрівля — у даху, не в кімнаті
   ])('відхиляє обсяг робіт: %s', (_, work) => {
     expect(broken((p) => (p.scene_data.rooms[0].work = work))).toThrow();
   });
@@ -207,6 +207,35 @@ describe('поверхи', () => {
     ],
   ])('відхиляє: %s', (_, change) => {
     const p = twoFloors();
+    change(p);
+    expect(() => parseProjectInput(p)).toThrow();
+  });
+});
+
+describe('дах', () => {
+  const withRoof = () => {
+    const p: any = validProject();
+    p.scene_data.roof = { kind: 'gable', pitch: 30, overhang: 40, color: '#8a4b3c' };
+    p.materials.push({ room_id: 'roof', surface_type: 'roof', material_id: 'roof-metal', custom_price: null });
+    return p;
+  };
+
+  it('зберігає дах і покрівлю', () => {
+    const out = parseProjectInput(withRoof());
+    expect(out.scene_data.roof).toEqual({ kind: 'gable', pitch: 30, overhang: 40, color: '#8a4b3c' });
+    expect(out.materials.at(-1)).toMatchObject({ room_id: 'roof', surface_type: 'roof' });
+  });
+
+  it.each<[string, (p: any) => void]>([
+    ['невідомий вид', (p) => (p.scene_data.roof.kind = 'dome')],
+    ['завеликий кут', (p) => (p.scene_data.roof.pitch = 70)],
+    ['від’ємний звис', (p) => (p.scene_data.roof.overhang = -5)],
+    ['колір словом', (p) => (p.scene_data.roof.color = 'red')],
+    ['покрівля без даху', (p) => delete p.scene_data.roof],
+    ['покрівля для кімнати', (p) => (p.materials.at(-1).room_id = 'main')],
+    ['фарба для даху', (p) => (p.materials.at(-1).surface_type = 'wall')],
+  ])('відхиляє: %s', (_, change) => {
+    const p = withRoof();
     change(p);
     expect(() => parseProjectInput(p)).toThrow();
   });

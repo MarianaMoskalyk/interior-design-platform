@@ -9,6 +9,7 @@ const SURFACES = [
   'baseboard',
   'primer',
   'putty',
+  'roof',
 ] as const;
 const UNITS = ['m2', 'roll', 'liter', 'pack', 'piece'] as const;
 

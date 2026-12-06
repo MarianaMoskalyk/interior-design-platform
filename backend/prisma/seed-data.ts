@@ -1,7 +1,7 @@
 // Початковий каталог. Моделі й текстури малює редактор, тому адреси мають
 // вигляд procedural://<назва>?colors=<варіанти>.
 type Category = 'furniture' | 'door' | 'window' | 'decor' | 'opening';
-type Surface = 'floor' | 'wall' | 'ceiling' | 'baseboard' | 'primer' | 'putty';
+type Surface = 'floor' | 'wall' | 'ceiling' | 'baseboard' | 'primer' | 'putty' | 'roof';
 type Unit = 'm2' | 'roll' | 'liter' | 'pack' | 'piece';
 
 const item = (
@@ -80,4 +80,8 @@ export const MATERIALS = [
   material('primer-contact', 'Ґрунтовка адгезійна (бетонконтакт)', 'primer', 'liter', 4, 95, 'plain', 'efcdc6'),
   material('putty-start', 'Шпаклівка стартова, мішок 25 кг', 'putty', 'pack', 12, 330, 'plain', 'dcd9d2'),
   material('putty-finish', 'Шпаклівка фінішна, мішок 20 кг', 'putty', 'pack', 20, 430, 'plain', 'f4f3ef'),
+  // Покрівля даху.
+  material('roof-metal', 'Металочерепиця', 'roof', 'm2', 1, 380, 'tile', '7a2e2a,4a4f57,5b3a29'),
+  material('roof-shingle', 'Бітумна черепиця, упаковка 3 м²', 'roof', 'pack', 3, 690, 'tile', '6b4b3a,3f4a55,7c3b33'),
+  material('roof-membrane', 'Покрівельна мембрана ПВХ', 'roof', 'm2', 1, 290, 'plain', '9aa0a6,d9dcdf'),
 ];

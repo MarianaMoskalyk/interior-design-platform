@@ -1,13 +1,17 @@
 import { useMemo } from "react";
-import { SURFACES, estimateRoom, isPrep, round2 } from "../calc/estimate";
-import type { Estimate, MaterialPrice, Surface, SurfaceWork } from "../calc/estimate";
-import { useBuilding } from "../store/useBuilding";
+import { SURFACES, estimateRoom, estimateSurface, isPrep, round2 } from "../calc/estimate";
 import type {
-  Opening,
-  Room,
-  SceneSlice,
-  SurfaceMaterial,
-} from "../store/roomStore";
+  Estimate,
+  MaterialPrice,
+  Surface,
+  SurfaceEstimate,
+  SurfaceWork,
+} from "../calc/estimate";
+import { roofArea } from "../calc/roof";
+import type { Floor } from "../store/floors";
+import { useRoomStore } from "../store/roomStore";
+import { useBuilding } from "../store/useBuilding";
+import type { Opening, Room, Roof, SurfaceMaterial } from "../store/roomStore";
 import { holesIn } from "./geometry";
 import { catalog } from "../store/catalog";
 
@@ -15,10 +19,12 @@ export const findMaterial = (id: string | null) =>
   catalog.materials.find((m) => m.id === id) ?? null;
 
 /** Ціна з урахуванням власної ціни користувача. */
-export const priceOf = (s: SurfaceMaterial) =>
+type Chosen = Pick<SurfaceMaterial, "materialId" | "customPrice">;
+
+export const priceOf = (s: Chosen) =>
   s.customPrice ?? findMaterial(s.materialId)?.price_per_unit ?? null;
 
-function toPrice(s: SurfaceMaterial): MaterialPrice | null {
+function toPrice(s: Chosen): MaterialPrice | null {
   const m = findMaterial(s.materialId);
   return m && { coverage: m.coverage_per_unit, price: priceOf(s) };
 }
@@ -56,16 +62,31 @@ export function workOf(room: Room, surface: Surface): SurfaceWork {
 
 export interface SceneEstimate {
   rooms: { room: Room; estimate: Estimate }[];
+  /** Покрівля; null — даху немає. */
+  roof: SurfaceEstimate | null;
   openingsArea: number;
   total: number;
   hasUnknownCost: boolean;
 }
 
 /** Кожну кімнату рахуємо окремо, бо матеріали в них свої. */
+/** Кімнати верхнього поверху: над ними дах. */
+export const topRooms = (rooms: Room[], floors?: Floor[]) =>
+  floors && floors.length > 1
+    ? rooms.filter((r) => r.floor === floors[floors.length - 1].id)
+    : rooms;
+
 export function estimateScene({
   rooms: all,
   openings,
-}: Pick<SceneSlice, "rooms" | "openings">): SceneEstimate {
+  floors,
+  roof = null,
+}: {
+  rooms: Room[];
+  openings: Opening[];
+  floors?: Floor[];
+  roof?: Roof | null;
+}): SceneEstimate {
   const rooms = all.map((room) => ({
     room,
     estimate: estimateRoom(
@@ -80,16 +101,28 @@ export function estimateScene({
   }));
   const sum = (pick: (e: Estimate) => number) =>
     round2(rooms.reduce((n, r) => n + pick(r.estimate), 0));
+  const top = topRooms(all, floors);
+  const cover =
+    roof && top.length
+      ? estimateSurface(roofArea(roof, top), toPrice(roof))
+      : null;
   return {
     rooms,
+    roof: cover,
     openingsArea: sum((e) => e.openingsArea),
-    total: sum((e) => e.total),
-    hasUnknownCost: rooms.some((r) => r.estimate.hasUnknownCost),
+    total: round2(sum((e) => e.total) + (cover?.cost ?? 0)),
+    hasUnknownCost:
+      rooms.some((r) => r.estimate.hasUnknownCost) ||
+      (cover !== null && cover.quantity !== null && cover.cost === null),
   };
 }
 
 /** Кошторис, що оновлюється одразу після зміни кімнат чи матеріалів. */
 export function useEstimate() {
-  const { rooms, openings } = useBuilding();
-  return useMemo(() => estimateScene({ rooms, openings }), [rooms, openings]);
+  const { rooms, openings, floors } = useBuilding();
+  const roof = useRoomStore((s) => s.roof);
+  return useMemo(
+    () => estimateScene({ rooms, openings, floors, roof }),
+    [rooms, openings, floors, roof],
+  );
 }

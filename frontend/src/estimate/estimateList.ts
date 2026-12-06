@@ -1,7 +1,9 @@
+import { ROOF_ID } from "../api/projectData";
 import type { SavedScene } from "../api/projectData";
 import { SURFACES, round2 } from "../calc/estimate";
 import type { Surface } from "../calc/estimate";
 import { SURFACE_LABELS, UNIT_LABELS } from "../editor/catalogData";
+import type { SurfaceType } from "../editor/catalogData";
 import { estimateScene, findMaterial, priceOf, workOf } from "../editor/useEstimate";
 import type { Room } from "../store/roomStore";
 
@@ -9,7 +11,7 @@ import type { Room } from "../store/roomStore";
 export interface MaterialRow {
   roomId: string;
   room: string;
-  surface: Surface;
+  surface: SurfaceType;
   /** null — матеріал не вибрано. */
   material: string | null;
   unit: string;
@@ -77,7 +79,7 @@ export function buildEstimate(scene: SavedScene): EstimateList {
     const floor = scene.floors.find((f) => f.id === room.floor);
     return many && floor ? `${room.name} (${floor.name})` : room.name;
   };
-  const materials = estimate.rooms.flatMap(({ room, estimate: rows }) =>
+  const materials: MaterialRow[] = estimate.rooms.flatMap(({ room, estimate: rows }) =>
     SURFACES.filter(
       (s) =>
         rows.surfaces[s].included &&
@@ -104,6 +106,27 @@ export function buildEstimate(scene: SavedScene): EstimateList {
       };
     }),
   );
+  // Дах — окремий рядок, як ще одна «кімната».
+  const roof = scene.roof;
+  const cover = estimate.roof;
+  if (roof && cover) {
+    const m = findMaterial(roof.materialId);
+    materials.push({
+      roomId: ROOF_ID,
+      room: "Дах",
+      surface: "roof",
+      material: m?.name ?? null,
+      unit: m ? UNIT_LABELS[m.unit] : "",
+      scope: roof.kind === "flat" ? "плаский дах" : `двосхилий, ${roof.pitch}°`,
+      coats: 1,
+      area: cover.area,
+      areaWithReserve: cover.areaWithReserve,
+      quantity: cover.quantity,
+      price: m ? priceOf(roof) : null,
+      ownPrice: m !== null && roof.customPrice !== null,
+      cost: cover.cost,
+    });
+  }
   const size = (o: { name: string; width: number; height: number }) => ({
     name: o.name,
     width: round2(o.width),
@@ -115,7 +138,11 @@ export function buildEstimate(scene: SavedScene): EstimateList {
       name: nameOf(room),
       area: e.surfaces.floor.area,
       total: e.total,
-    })),
+    })).concat(
+      cover
+        ? [{ id: ROOF_ID, name: "Дах", area: cover.area, total: cover.cost ?? 0 }]
+        : [],
+    ),
     materials,
     items: group(
       scene.objects.map((o) => ({ ...size(o), depth: round2(o.depth) })),
