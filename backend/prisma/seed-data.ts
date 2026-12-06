@@ -28,6 +28,8 @@ export const CATALOG_ITEMS = [
   item('bar-stool', 'Барний стілець', 'furniture', 40, 40, 105),
   item('bookshelf', 'Книжкова полиця', 'furniture', 80, 30, 180),
   item('floor-lamp', 'Торшер', 'decor', 40, 40, 160),
+  item('ceiling-lamp', 'Люстра', 'decor', 60, 60, 50),
+  item('wall-lamp', 'Бра', 'decor', 25, 20, 30),
   item('plant', 'Рослина', 'decor', 50, 50, 120),
   item('rug', 'Килим', 'decor', 200, 140, 2),
   item('painting', 'Картина', 'decor', 90, 4, 60),

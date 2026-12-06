@@ -63,7 +63,7 @@ const createProject = async () =>
 describe('каталог', () => {
   it('віддає об’єкти з числовими розмірами', async () => {
     const { body } = await http().get('/api/catalog-items').expect(200);
-    expect(body).toHaveLength(24);
+    expect(body).toHaveLength(26);
     expect(body.find((i: any) => i.id === 'sofa')).toMatchObject({
       name: 'Диван',
       category: 'furniture',

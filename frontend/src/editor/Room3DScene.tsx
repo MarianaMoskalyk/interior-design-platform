@@ -23,7 +23,8 @@ import { surfaceTexture } from "../store/textures";
 import { findMaterial } from "./useEstimate";
 import { IconButton } from "../ui";
 import { WALL_THICKNESS as T, flatGeometry, wallGeometry } from "./wallGeometry";
-import { furnitureGeometry, openingGeometry } from "./furnitureModels";
+import { furnitureGeometry, lampOf, openingGeometry } from "./furnitureModels";
+import { SceneLights } from "./SceneLights";
 import { SEVERITY_COLOR, useSeverity } from "./useIssues";
 import type { Severity } from "./useIssues";
 import { modifiers } from "./shortcuts";
@@ -50,6 +51,35 @@ const enableOrbit = (orbit: Orbit | null, enabled: boolean) => {
   if (orbit) orbit.enabled = enabled;
 };
 const noRaycast = () => null;
+
+// Невидима копія стіни чи стелі, що лише відкидає тінь. Справжні стіни
+// ховаються від камери, а світло з вікна вони мають затуляти завжди.
+const SHADOW_ONLY = new THREE.MeshBasicMaterial({
+  colorWrite: false,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+function ShadowCaster({
+  geometry,
+  y = 0,
+}: {
+  geometry: THREE.BufferGeometry;
+  y?: number;
+}) {
+  return (
+    <mesh
+      geometry={geometry}
+      material={SHADOW_ONLY}
+      position={[0, y, 0]}
+      castShadow
+      raycast={noRaycast}
+      dispose={null}
+    />
+  );
+}
+
+/** Абажур світиться сам; від нього не має бути тіні. */
+const LAMP_GLOW = new THREE.MeshBasicMaterial({ color: "#fff0d2" });
 
 /** Матеріал поверхні; вибрану на вкладці «Матеріали» трохи підсвічено. */
 function SurfaceMaterialView({
@@ -112,16 +142,19 @@ function FlatSurface({
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <mesh
-      ref={ref}
-      geometry={geometry}
-      position={[0, floor ? 0 : room.height, 0]}
-      receiveShadow={floor}
-      raycast={raycastIfVisible}
-      onClick={surfaceClick(room.id, surface)}
-    >
-      <SurfaceMaterialView room={room} surface={surface} />
-    </mesh>
+    <>
+      <mesh
+        ref={ref}
+        geometry={geometry}
+        position={[0, floor ? 0 : room.height, 0]}
+        receiveShadow
+        raycast={raycastIfVisible}
+        onClick={surfaceClick(room.id, surface)}
+      >
+        <SurfaceMaterialView room={room} surface={surface} />
+      </mesh>
+      {!floor && <ShadowCaster geometry={geometry} y={room.height} />}
+    </>
   );
 }
 
@@ -380,6 +413,8 @@ function WallItem({
   });
 
   return (
+    <>
+    <ShadowCaster geometry={geometry} />
     <group ref={group}>
       <mesh
         geometry={geometry}
@@ -403,6 +438,7 @@ function WallItem({
           />
         ))}
     </group>
+    </>
   );
 }
 
@@ -486,6 +522,7 @@ const SceneItem = memo(function SceneItem({
   const [wx, wz] = toWorld(o.x, o.y);
   const lift = (o.elevation ?? 0) / 100;
   const onWall = isWallItem(o.itemId);
+  const lamp = lampOf(o.itemId, o.width / 100, o.depth / 100, o.height / 100);
   const rooms = useRoomStore((s) => s.rooms);
   const showAll = useRoomStore((s) => s.showAllWalls);
   // Стіна, на якій висить річ: сховали стіну — ховаємо й річ.
@@ -554,7 +591,7 @@ const SceneItem = memo(function SceneItem({
         <mesh
           geometry={furnitureGeometry(o.itemId, o.width, o.depth, o.height)}
           dispose={null}
-          castShadow
+          castShadow={!lamp} // світло всередині лампи не має затуляти саме себе
           receiveShadow
           onClick={(e) => {
             e.stopPropagation();
@@ -589,6 +626,16 @@ const SceneItem = memo(function SceneItem({
         >
           <meshStandardMaterial vertexColors roughness={0.85} />
         </mesh>
+        {lamp && (
+          <mesh
+            position={lamp.shade.at}
+            scale={lamp.shade.size.map((v) => v * 1.02) as [number, number, number]}
+            material={LAMP_GLOW}
+            raycast={noRaycast}
+          >
+            <cylinderGeometry args={[0.5, 0.5, 1, 24]} />
+          </mesh>
+        )}
         {(selected || severity) && <Outline o={o} severity={severity} />}
       </group>
       {selected && group && (tool === "move" || tool === "rotate") && (
@@ -655,35 +702,6 @@ function homeView(
   orbit.update();
 }
 
-function Sun({ plan }: { plan: PlanSize }) {
-  const { x, z, size } = plan;
-  const light = useRef<THREE.DirectionalLight>(null);
-  useEffect(() => {
-    const l = light.current;
-    if (!l) return;
-    l.target.position.set(x, 0, z);
-    l.target.updateMatrixWorld();
-  }, [x, z]);
-  // key: межі тіні Three.js перечитує лише для нового світла.
-  return (
-    <directionalLight
-      key={size}
-      ref={light}
-      position={[x + size * 0.5, size * 1.4, z + size * 0.7]}
-      intensity={1.5}
-      castShadow
-      shadow-mapSize={[2048, 2048]}
-      shadow-bias={-0.0004}
-      shadow-normalBias={0.02}
-      shadow-camera-left={-size}
-      shadow-camera-right={size}
-      shadow-camera-top={size}
-      shadow-camera-bottom={-size}
-      shadow-camera-far={size * 5}
-    />
-  );
-}
-
 export default function Room3DScene() {
   const rooms = useRoomStore((s) => s.rooms);
   const objects = useRoomStore((s) => s.objects);
@@ -744,7 +762,7 @@ export default function Room3DScene() {
     <>
       <Canvas
         camera={{ fov: 45, near: 0.05, far: 200 }}
-        shadows="percentage"
+        shadows="soft"
         dpr={[1, 2]}
         frameloop="demand"
         onDragOver={allowItemDrop}
@@ -754,8 +772,7 @@ export default function Room3DScene() {
         }}
       >
         <color attach="background" args={["#ecedf5"]} />
-        <hemisphereLight args={["#ffffff", "#cfc8bd", 1.7]} />
-        <Sun plan={plan} />
+        <SceneLights />
         {rooms.map((r) => (
           <RoomItem key={r.id} room={r} onPick={pick} />
         ))}

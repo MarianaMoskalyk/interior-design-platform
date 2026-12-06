@@ -87,6 +87,8 @@ export const OBJECTS: CatalogItem[] = [
   object("bar-stool", "Барний стілець", "chairs", 40, 40, 105),
   object("bookshelf", "Книжкова полиця", "storage", 80, 30, 180),
   object("floor-lamp", "Торшер", "decor", 40, 40, 160),
+  object("ceiling-lamp", "Люстра", "decor", 60, 60, 50),
+  object("wall-lamp", "Бра", "decor", 25, 20, 30),
   object("plant", "Рослина", "decor", 50, 50, 120),
   object("rug", "Килим", "decor", 200, 140, 2),
   object("painting", "Картина", "decor", 90, 4, 60),

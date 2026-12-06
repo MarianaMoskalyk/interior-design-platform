@@ -84,6 +84,19 @@ const Symbol2D = memo(function Symbol2D({ o }: { o: SceneObject }) {
           <ellipse rx={w / 5} ry={d / 5} {...base} />
         </>
       );
+    case "ceiling-lamp":
+    case "wall-lamp": {
+      // Умовне позначення світильника: коло з хрестом.
+      const r = Math.min(w, d) / 2;
+      const k = r * 0.7;
+      return (
+        <>
+          <circle r={r} {...base} />
+          <line x1={-k} y1={-k} x2={k} y2={k} {...base} />
+          <line x1={-k} y1={k} x2={k} y2={-k} {...base} />
+        </>
+      );
+    }
     case "chair":
     case "bar-stool":
       return (

@@ -1,6 +1,7 @@
 import {
   Eye,
   Magnet,
+  Moon,
   MousePointer2,
   Move,
   RotateCw,
@@ -16,6 +17,8 @@ export default function Toolbar({ view }: { view: ViewMode }) {
   const setTool = useRoomStore((s) => s.setTool);
   const showAllWalls = useRoomStore((s) => s.showAllWalls);
   const toggleWalls = useRoomStore((s) => s.toggleWalls);
+  const evening = useRoomStore((s) => s.evening);
+  const toggleEvening = useRoomStore((s) => s.toggleEvening);
   const hasSelection = useRoomStore(
     (s) => s.selectedId !== null || s.part?.kind === "corner",
   );
@@ -49,6 +52,9 @@ export default function Toolbar({ view }: { view: ViewMode }) {
           </IconButton>
           <IconButton label="Показати всі стіни" active={showAllWalls} onClick={toggleWalls}>
             <Eye size={18} />
+          </IconButton>
+          <IconButton label="Вечір: світять лише лампи" active={evening} onClick={toggleEvening}>
+            <Moon size={18} />
           </IconButton>
         </>
       )}

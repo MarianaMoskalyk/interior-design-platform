@@ -57,9 +57,11 @@ export function modelOf(itemId: string): string {
 }
 
 /** Моделі, які висять на стіні, а не стоять на підлозі. */
-const WALL_MODELS = new Set(["painting", "curtains"]);
+const WALL_MODELS = new Set(["painting", "curtains", "wall-lamp"]);
 export const isWallItem = (itemId: string) => WALL_MODELS.has(modelOf(itemId));
 export const isCurtains = (itemId: string) => modelOf(itemId) === "curtains";
+/** Висить під стелею: висоту від підлоги задає сама кімната. */
+export const isCeilingItem = (itemId: string) => modelOf(itemId) === "ceiling-lamp";
 
 /** Повертає false, якщо каталог недоступний і лишився попередній. */
 export async function loadCatalog(): Promise<boolean> {

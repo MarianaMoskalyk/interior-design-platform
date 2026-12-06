@@ -173,6 +173,16 @@ const BUILDERS: Record<string, (w: number, d: number, h: number) => Part[]> = {
     { shape: "cylinder", size: [0.03, h * 0.82, 0.03], at: [0, h * 0.41, 0], color: METAL },
     { shape: "cylinder", size: [w, h * 0.2, d], at: [0, h * 0.9, 0], color: "#f3e6c8" },
   ],
+  "ceiling-lamp": (w, d, h) => [
+    { shape: "cylinder", size: [0.12, 0.03, 0.12], at: [0, h - 0.015, 0], color: WHITE },
+    { shape: "cylinder", size: [0.015, h * 0.55, 0.015], at: [0, h - h * 0.275, 0], color: METAL },
+    { shape: "cylinder", size: [w, h * 0.4, d], at: [0, h * 0.25, 0], color: "#f3e6c8" },
+  ],
+  "wall-lamp": (w, d, h) => [
+    { size: [w * 0.45, h * 0.35, 0.03], at: [0, h * 0.45, -d / 2 + 0.015], color: METAL },
+    { size: [0.02, 0.02, d * 0.5], at: [0, h * 0.45, -d / 4], color: METAL },
+    { shape: "cylinder", size: [w, h * 0.55, d * 0.6], at: [0, h * 0.6, d * 0.15], color: "#f3e6c8" },
+  ],
   plant: (w, d, h) => [
     { shape: "cylinder", size: [w * 0.6, h * 0.28, d * 0.6], at: [0, h * 0.14, 0], color: "#c9bba8" },
     { shape: "cylinder", size: [0.04, h * 0.4, 0.04], at: [0, h * 0.4, 0], color: WOOD_DARK },
@@ -318,4 +328,27 @@ export function furnitureGeometry(itemId: string, width: number, depth: number, 
   return cached(`${model}:${width}:${depth}:${height}`, () =>
     (BUILDERS[model] ?? fallback)(width / 100, depth / 100, height / 100),
   );
+}
+
+/** Абажур лампи (світиться сам) і точка, звідки йде світло; розміри в м. */
+export interface Lamp {
+  bulb: [number, number, number];
+  shade: { size: [number, number, number]; at: [number, number, number] };
+}
+
+/** Для лампи — абажур і точка світла в локальних координатах моделі; інакше null. */
+export function lampOf(itemId: string, w: number, d: number, h: number): Lamp | null {
+  switch (modelOf(itemId)) {
+    case "floor-lamp":
+      return { bulb: [0, h * 0.86, 0], shade: { size: [w, h * 0.2, d], at: [0, h * 0.9, 0] } };
+    case "ceiling-lamp":
+      return { bulb: [0, h * 0.12, 0], shade: { size: [w, h * 0.4, d], at: [0, h * 0.25, 0] } };
+    case "wall-lamp":
+      return {
+        bulb: [0, h * 0.5, d * 0.25],
+        shade: { size: [w, h * 0.55, d * 0.6], at: [0, h * 0.6, d * 0.15] },
+      };
+    default:
+      return null;
+  }
 }

@@ -26,6 +26,8 @@ describe("фільтр каталогу", () => {
     expect(filterItems(all, "", "window")).toHaveLength(2);
     expect(names(filterItems(all, "", "decor"))).toEqual([
       "Торшер",
+      "Люстра",
+      "Бра",
       "Рослина",
       "Килим",
       "Картина",

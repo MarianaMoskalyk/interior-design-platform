@@ -56,7 +56,7 @@ export function describeRoom({ scene_data: scene, materials }: RoomForAi) {
       'Меблі й декор:',
       ...objects.map(
         (o) =>
-          `- ${o.name}: ${o.width}×${o.depth}×${o.height} см, x ${o.x}, y ${o.y}, поворот ${o.rotation}°${o.elevation === undefined ? '' : `, висить на стіні, низ на висоті ${o.elevation} см`}`,
+          `- ${o.name}: ${o.width}×${o.depth}×${o.height} см, x ${o.x}, y ${o.y}, поворот ${o.rotation}°${o.elevation === undefined ? '' : `, висить, низ на висоті ${o.elevation} см`}`,
       ),
       ...(objects.length ? [] : ['- немає']),
       'Матеріали:',

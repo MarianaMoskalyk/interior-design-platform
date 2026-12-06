@@ -26,7 +26,7 @@ import * as edit from "../editor/roomEdit";
 import type { Edited, Layout } from "../editor/roomEdit";
 import type { Surface } from "../calc/estimate";
 import { OBJECTS, OPENINGS, isOpeningCategory } from "../editor/catalogData";
-import { catalog, isCurtains, isWallItem } from "./catalog";
+import { catalog, isCeilingItem, isCurtains, isWallItem } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
 
 export type { Opening, SceneObject };
@@ -75,6 +75,8 @@ export interface RoomStore extends SceneSlice {
   selectedId: string | null;
   tool: Tool;
   showAllWalls: boolean;
+  /** Вечір: денне світло з вікон вимкнене, світять лише лампи. */
+  evening: boolean;
   snap: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -119,6 +121,7 @@ export interface RoomStore extends SceneSlice {
   select: (id: string | null) => void;
   setTool: (tool: Tool) => void;
   toggleWalls: () => void;
+  toggleEvening: () => void;
   setNotice: (notice: string | null) => void;
 }
 
@@ -134,6 +137,13 @@ function makeObject(item: CatalogItem, x = 0, y = 0, rotation = 0): SceneObject 
     depth: item.depth,
     height: item.height,
   };
+}
+
+/** Люстра висить під стелею тієї кімнати, де вона є. */
+function toCeiling<T extends SceneObject>(o: T, rooms: Room[]): T {
+  if (!isCeilingItem(o.itemId)) return o;
+  const free = ownerRoom(rooms, o).height * 100 - o.height;
+  return { ...o, elevation: Math.max(0, Math.round(free * 10) / 10) };
 }
 
 /** Середина найдовшої ділянки стіни без прорізів і настінних речей. */
@@ -318,6 +328,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   selectedId: null,
   tool: "move",
   showAllWalls: false,
+  evening: false,
   snap: true,
   canUndo: false,
   canRedo: false,
@@ -341,7 +352,14 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   editRooms: (change) => {
     const { rooms, objects, openings } = get();
     const { layout, error } = change({ rooms, objects, openings });
-    set(layout ? { ...layout, notice: null } : { notice: error });
+    if (layout)
+      // Нова висота стелі — люстри піднімаються чи опускаються з нею.
+      set({
+        ...layout,
+        objects: layout.objects.map((o) => toCeiling(o, layout.rooms)),
+        notice: null,
+      });
+    else set({ notice: error });
     return layout !== null;
   },
 
@@ -430,10 +448,12 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
           snap ? { ...draft, ...snapPosition(draft, room.points) } : draft,
           room.points,
         )
-      : findFreeSpot(draft, objects, room);
+      : isCeilingItem(item.id)
+        ? nearestSpot(draft, room.points) // під стелею меблі не заважають
+        : findFreeSpot(draft, objects, room);
     if (!placed) return;
     set({
-      objects: [...objects, placed],
+      objects: [...objects, toCeiling(placed, rooms)],
       selectedId: placed.id,
       activeRoomId: room.id,
       part: null,
@@ -478,7 +498,8 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         set({ notice: "З такими розмірами об'єкт не поміститься в кімнату" });
       return;
     }
-    set({ objects: objects.map((o) => (o.id === id ? placed : o)) });
+    const hung = toCeiling(placed, rooms);
+    set({ objects: objects.map((o) => (o.id === id ? hung : o)) });
   },
 
   updateOpening: (id, patch, quiet) => {
@@ -591,5 +612,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     }),
   setTool: (tool) => set({ tool }),
   toggleWalls: () => set((s) => ({ showAllWalls: !s.showAllWalls })),
+  toggleEvening: () => set((s) => ({ evening: !s.evening })),
   setNotice: (notice) => set({ notice }),
 }));
