@@ -14,6 +14,7 @@ import {
 import { AuthGuard, UserId } from '../auth/auth.guard.js';
 import { parseProjectInput, parseProjectName, parseShare } from './project-input.js';
 import { ProjectsService } from './projects.service.js';
+import { parseShopping } from './shopping-input.js';
 
 @Controller('projects')
 @UseGuards(AuthGuard)
@@ -58,6 +59,15 @@ export class ProjectsController {
   @Post(':id/duplicate')
   duplicate(@UserId() userId: string, @Param('id') id: string) {
     return this.projects.duplicate(userId, id);
+  }
+
+  @Put(':id/shopping')
+  saveShopping(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.saveShopping(userId, id, parseShopping(body));
   }
 
   @Get(':id/share')

@@ -80,6 +80,8 @@ model Project {
   /// Найбільша висота кімнат, м
   room_height   Decimal           @db.Decimal(5, 2)
   scene_data    Json
+  /// Список покупок: бюджет і позначки «куплено»
+  shopping      Json?
   thumbnail_url String?
   is_shared     Boolean           @default(false)
   share_token   String?           @unique

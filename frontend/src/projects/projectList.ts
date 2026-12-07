@@ -1,6 +1,8 @@
 import { parseProject } from "../api/projectData";
 import type { ProjectDto, SavedScene } from "../api/projectData";
 import { estimateScene } from "../editor/useEstimate";
+import { parseShopping } from "../estimate/shopping";
+import type { Shopping } from "../estimate/shopping";
 
 export interface ProjectCard {
   id: string;
@@ -12,6 +14,7 @@ export interface ProjectCard {
   scene: SavedScene | null;
   /** null — вартість не визначено. */
   cost: number | null;
+  shopping: Shopping;
 }
 
 export type SortKey = "date" | "name" | "cost";
@@ -38,6 +41,7 @@ export function toCard(dto: ProjectDto): ProjectCard {
     version: dto.updated_at,
     scene,
     cost: known ? estimate.total : null,
+    shopping: parseShopping(dto.shopping),
   };
 }
 

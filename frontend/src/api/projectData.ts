@@ -82,6 +82,8 @@ export interface ProjectDto {
   id: string;
   name: string;
   updated_at: string;
+  /** Покупки й бюджет; перевіряє estimate/shopping.ts. */
+  shopping?: unknown;
 }
 
 /** Увесь будинок: кімнати й меблі позначені поверхом. */

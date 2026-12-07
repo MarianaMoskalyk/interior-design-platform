@@ -8,6 +8,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ProjectInput } from './project-input.js';
+import type { Shopping } from './shopping-input.js';
 import { upgradeScene } from './scene-upgrade.js';
 
 const include = { materials: true } as const;
@@ -31,6 +32,7 @@ const toDto = (p: Row) => ({
     material_id: m.material_id,
     custom_price: m.custom_price === null ? null : Number(m.custom_price),
   })),
+  shopping: (p.shopping ?? null) as Shopping | null,
   updated_at: p.updated_at,
 });
 
@@ -117,6 +119,9 @@ export class ProjectsService {
         room_width: source.room_width,
         room_height: source.room_height,
         scene_data: source.scene_data as Prisma.InputJsonValue,
+        ...(source.shopping !== null && {
+          shopping: source.shopping as Prisma.InputJsonValue,
+        }),
         materials: {
           create: source.materials.map((m) => ({
             material_id: m.material_id,
@@ -129,6 +134,20 @@ export class ProjectsService {
       include,
     });
     return toDto(row);
+  }
+
+  /** Покупки не змінюють сам проєкт, тож дату зміни лишаємо як була. */
+  async saveShopping(user_id: string, id: string, shopping: Shopping) {
+    const row = await this.prisma.project.findFirst({
+      where: { id, user_id },
+      select: { updated_at: true },
+    });
+    if (!row) throw new NotFoundException('Проєкт не знайдено');
+    await this.prisma.project.update({
+      where: { id },
+      data: { shopping: shopping as unknown as Prisma.InputJsonValue, updated_at: row.updated_at },
+    });
+    return shopping;
   }
 
   async getShare(user_id: string, id: string) {
@@ -165,7 +184,8 @@ export class ProjectsService {
       include,
     });
     if (!row) throw new NotFoundException('Посилання не працює');
-    const { id: _id, description: _description, ...view } = withoutUnderlays(toDto(row));
+    // Покупки й бюджет — особисті, за посиланням їх не показуємо.
+    const { id: _id, description: _description, shopping: _s, ...view } = withoutUnderlays(toDto(row));
     return view;
   }
 

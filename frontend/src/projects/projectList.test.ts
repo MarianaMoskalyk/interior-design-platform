@@ -11,6 +11,7 @@ const card = (name: string, days: number, cost: number | null): ProjectCard => (
   version: "",
   scene: null,
   cost,
+  shopping: { budget: null, entries: {} },
 });
 const cards = [
   card("Кухня", 1, null),

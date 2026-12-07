@@ -20,6 +20,7 @@ import { noteAuthError } from "../store/auth";
 import { loadCatalog } from "../store/catalog";
 import { Button } from "../ui";
 import { EstimateTables, Warning } from "./EstimateTables";
+import { ShoppingSection } from "./ShoppingSection";
 import { buildEstimate, fileName, toCsv } from "./estimateList";
 import type { EstimateList } from "./estimateList";
 
@@ -234,6 +235,12 @@ function Content({
       )}
 
       <EstimateTables estimate={e} />
+      <ShoppingSection
+        key={card.id}
+        projectId={card.id}
+        estimate={e}
+        initial={card.shopping}
+      />
     </>
   );
 }

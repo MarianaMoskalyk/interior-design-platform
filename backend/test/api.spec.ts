@@ -325,6 +325,59 @@ describe('посилання для перегляду', () => {
   });
 });
 
+describe('список покупок', () => {
+  const shopping = {
+    budget: 50000,
+    entries: { 'm:main:wall': { price: null, bought: true }, 'i:Диван:180:90:80': { price: 18999.5, bought: false } },
+  };
+
+  it('зберігає покупки окремо від сцени й не змінює дату проєкту', async () => {
+    const { id, updated_at } = await createProject();
+    const fresh = await http().get(`/api/projects/${id}`).expect(200);
+    expect(fresh.body.shopping).toBeNull();
+    const saved = await http().put(`/api/projects/${id}/shopping`).send(shopping).expect(200);
+    expect(saved.body).toEqual(shopping);
+    const { body } = await http().get(`/api/projects/${id}`).expect(200);
+    expect(body.shopping).toEqual(shopping);
+    expect(body.updated_at).toBe(updated_at);
+    // Збереження сцени покупок не стирає, копія їх переймає.
+    await http().put(`/api/projects/${id}`).send(validProject()).expect(200);
+    const copy = await http().post(`/api/projects/${id}/duplicate`).expect(201);
+    expect(copy.body.shopping).toEqual(shopping);
+    expect((await http().get(`/api/projects/${id}`)).body.shopping).toEqual(shopping);
+  });
+
+  it('не показує покупки за посиланням', async () => {
+    const { id } = await createProject();
+    await http().put(`/api/projects/${id}/shopping`).send(shopping).expect(200);
+    const { body } = await http().put(`/api/projects/${id}/share`).send({ is_shared: true });
+    const view = await anonymous().get(`/api/shared/${body.share_token}`).expect(200);
+    expect(view.body).not.toHaveProperty('shopping');
+  });
+
+  it('перевіряє дані й доступ', async () => {
+    const { id } = await createProject();
+    const url = `/api/projects/${id}/shopping`;
+    for (const bad of [
+      { budget: -1 },
+      { budget: '100' },
+      { entries: { a: { bought: 'так' } } },
+      { entries: { a: { bought: true, price: -5 } } },
+      { entries: { a: { bought: true, note: 'x' } } },
+      { entries: [] },
+      { budget: 1, extra: true },
+    ])
+      await http().put(url).send(bad).expect(400);
+    await anonymous().put(url).send(shopping).expect(401);
+    const other = request.agent(app.getHttpServer());
+    await other
+      .post('/api/auth/register')
+      .send({ ...ME, email: 'buyer@example.com' })
+      .expect(201);
+    await other.put(url).send(shopping).expect(404);
+  });
+});
+
 describe('AI-порадник', () => {
   it('каже, чи підключено AI, і не видає ключ', async () => {
     await anonymous().get('/api/ai/status').expect(401);
