@@ -1,4 +1,5 @@
-import { Check } from "lucide-react";
+import { useState } from "react";
+import { Check, Grid3x3 } from "lucide-react";
 import { MAX_COATS, MAX_RAPPORT, TILE_BAND, isPrep } from "../calc/estimate";
 import type { Renovation, Surface } from "../calc/estimate";
 import { activeRoom, useRoomStore } from "../store/roomStore";
@@ -7,7 +8,8 @@ import { NumberField } from "../ui/NumberField";
 import { edgeOf } from "./polygon";
 import { layered, useEstimate } from "./useEstimate";
 import { swatchUrl } from "../store/textures";
-import { Segmented } from "../ui";
+import { Button, Segmented } from "../ui";
+import TileLayoutDialog from "./TileLayoutDialog";
 import { catalog } from "../store/catalog";
 import { MEASURE_LABELS, SURFACE_LABELS, UNIT_LABELS } from "./catalogData";
 import { num, uah } from "./format";
@@ -59,6 +61,9 @@ function WorkFields({ room, surface }: { room: Room; surface: Surface }) {
     surface === "wall" &&
     catalog.materials.find((m) => m.id === current.materialId)?.unit === "roll";
   const strips = estimate?.surfaces.wall.strips;
+  const [layout, setLayout] = useState(false);
+  const pattern = catalog.materials.find((m) => m.id === current.materialId)?.pattern;
+  const tiled = (surface === "floor" || surface === "tile") && pattern === "tile" && current.area === null;
 
   return (
     <div className="mb-3 p-2.5 space-y-2.5 rounded-xl border border-line">
@@ -170,6 +175,18 @@ function WorkFields({ room, surface }: { room: Room; surface: Surface }) {
             У розрахунку: {num(area)} м²
             {showCoats && current.coats > 1 && ` × ${current.coats} шари`}
           </p>
+          {tiled && (
+            <Button className="w-full" onClick={() => setLayout(true)}>
+              <Grid3x3 size={16} /> Розкладка плитки
+            </Button>
+          )}
+          {layout && tiled && (
+            <TileLayoutDialog
+              room={room}
+              surface={surface as "floor" | "tile"}
+              onClose={() => setLayout(false)}
+            />
+          )}
         </>
       )}
     </div>

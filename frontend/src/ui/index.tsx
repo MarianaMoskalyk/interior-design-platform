@@ -185,10 +185,13 @@ export function Modal({
   title,
   onClose,
   children,
+  wide,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Ширше вікно: для креслень і попереднього перегляду. */
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   // Нативний <dialog>: Esc, пастка фокуса й затемнення — від браузера.
@@ -206,7 +209,7 @@ export function Modal({
         onClose();
       }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      className="m-auto w-[min(400px,calc(100vw-32px))] rounded-panel bg-surface text-ink p-0 shadow-2xl backdrop:bg-ink/35"
+      className={`m-auto ${wide ? "w-[min(760px,calc(100vw-32px))]" : "w-[min(400px,calc(100vw-32px))]"} rounded-panel bg-surface text-ink p-0 shadow-2xl backdrop:bg-ink/35`}
     >
       <div className="p-5">
         <header className="mb-4 flex items-center justify-between">
