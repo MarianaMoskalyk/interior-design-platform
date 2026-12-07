@@ -207,7 +207,8 @@ describe('проєкти', () => {
       id: `obj-${i}`,
     }));
     await http().post('/api/projects').send(big).expect(201);
-    const huge = { ...validProject(), junk: 'a'.repeat(1_100_000) };
+    // Межа — 10 МБ: підкладки планів до 1 МБ на кожен із 6 поверхів.
+    const huge = { ...validProject(), junk: 'a'.repeat(10_600_000) };
     await http().post('/api/projects').send(huge).expect(413);
   });
 });
