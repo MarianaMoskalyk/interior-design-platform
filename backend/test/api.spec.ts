@@ -420,6 +420,86 @@ describe('регіон і робота', () => {
   });
 });
 
+describe('коментарі за посиланням', () => {
+  const shared = async () => {
+    const { id } = await createProject();
+    const { body } = await http().put(`/api/projects/${id}/share`).send({ is_shared: true });
+    return { id, token: body.share_token as string };
+  };
+
+  it('гість залишає коментар, власник бачить і позначає', async () => {
+    const { id, token } = await shared();
+    const url = `/api/shared/${token}/comments`;
+    expect((await anonymous().get(url).expect(200)).body).toEqual([]);
+    const { body: added } = await anonymous()
+      .post(url)
+      .send({ author: '  Майстер  Іван ', text: 'Розетку\n\n\n\nвище', room_id: 'main' })
+      .expect(201);
+    expect(added).toMatchObject({
+      author: 'Майстер Іван',
+      text: 'Розетку\n\nвище',
+      room_id: 'main',
+      resolved: false,
+    });
+    await anonymous().post(url).send({ author: 'Оля', text: 'Загалом добре' }).expect(201);
+
+    const own = `/api/projects/${id}/comments`;
+    const { body: list } = await http().get(own).expect(200);
+    expect(list.map((c: { text: string }) => c.text)).toEqual(['Розетку\n\nвище', 'Загалом добре']);
+    const { body: done } = await http()
+      .patch(`${own}/${added.id}`)
+      .send({ resolved: true })
+      .expect(200);
+    expect(done.resolved).toBe(true);
+    expect((await anonymous().get(url)).body[0].resolved).toBe(true);
+    await http().delete(`${own}/${added.id}`).expect(204);
+    await http().delete(`${own}/${added.id}`).expect(404);
+    expect((await http().get(own)).body).toHaveLength(1);
+    // Коментарі не міняють сам проєкт і зникають разом із ним.
+    await http().delete(`/api/projects/${id}`).expect(204);
+    expect(await prisma.comment.count()).toBe(0);
+  });
+
+  it('перевіряє дані й доступ', async () => {
+    const { id, token } = await shared();
+    const url = `/api/shared/${token}/comments`;
+    for (const bad of [
+      { author: '', text: 'x' },
+      { author: 'Я', text: '   ' },
+      { author: 'Я', text: 'x'.repeat(1001) },
+      { author: 'x'.repeat(61), text: 'x' },
+      { author: 'Я', text: 'x', room_id: 'kitchen' },
+      { author: 'Я', text: 'x', resolved: true },
+    ])
+      await anonymous().post(url).send(bad).expect(400);
+    await anonymous().post('/api/shared/nope/comments').send({ author: 'Я', text: 'x' }).expect(404);
+
+    const { body: c } = await anonymous().post(url).send({ author: 'Я', text: 'x' }).expect(201);
+    const own = `/api/projects/${id}/comments`;
+    const other = request.agent(app.getHttpServer());
+    await other.post('/api/auth/register').send({ ...ME, email: 'other@example.com' }).expect(201);
+    await other.get(own).expect(404);
+    await other.patch(`${own}/${c.id}`).send({ resolved: true }).expect(404);
+    await other.delete(`${own}/${c.id}`).expect(404);
+    await anonymous().get(own).expect(401);
+    await http().patch(`${own}/${c.id}`).send({ resolved: 'так' }).expect(400);
+
+    // Закрили доступ — коментувати більше не можна.
+    await http().put(`/api/projects/${id}/share`).send({ is_shared: false });
+    await anonymous().get(url).expect(404);
+    await anonymous().post(url).send({ author: 'Я', text: 'x' }).expect(404);
+    expect((await http().get(own)).body).toHaveLength(1);
+  });
+
+  it('обмежує кількість коментарів', async () => {
+    const { id, token } = await shared();
+    await prisma.comment.createMany({
+      data: Array.from({ length: 200 }, (_, i) => ({ project_id: id, author: 'A', text: `${i}` })),
+    });
+    await anonymous().post(`/api/shared/${token}/comments`).send({ author: 'Я', text: 'x' }).expect(400);
+  });
+});
+
 describe('AI-порадник', () => {
   it('каже, чи підключено AI, і не видає ключ', async () => {
     await anonymous().get('/api/ai/status').expect(401);

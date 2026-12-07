@@ -94,6 +94,7 @@ model Project {
   user          User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
   materials     ProjectMaterial[]
   ai_advice     AiAdvice[]
+  comments      Comment[]
 
   @@index([user_id])
   @@map("projects")
@@ -154,4 +155,21 @@ model AiAdvice {
 
   @@index([project_id])
   @@map("ai_advice")
+}
+
+/// Коментар до проєкту від людини з посиланням для перегляду
+model Comment {
+  id         String   @id @default(uuid())
+  project_id String
+  author     String   @db.VarChar(60)
+  text       String   @db.VarChar(1000)
+  /// Кімната зі scene_data.rooms; null — про весь проєкт
+  room_id    String?  @db.VarChar(64)
+  /// Власник позначив, що врахував
+  resolved   Boolean  @default(false)
+  created_at DateTime @default(now())
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+
+  @@index([project_id])
+  @@map("comments")
 }

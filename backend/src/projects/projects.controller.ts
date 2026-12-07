@@ -17,12 +17,15 @@ import { ProjectsService } from './projects.service.js';
 import { parseShopping } from './shopping-input.js';
 import { parseStages } from './stages-input.js';
 import { parsePricing } from './pricing-input.js';
+import { CommentsService } from './comments.service.js';
+import { parseResolved } from './comment-input.js';
 
 @Controller('projects')
 @UseGuards(AuthGuard)
 export class ProjectsController {
   constructor(
     @Inject(ProjectsService) private readonly projects: ProjectsService,
+    @Inject(CommentsService) private readonly comments: CommentsService,
   ) {}
 
   @Get()
@@ -102,6 +105,31 @@ export class ProjectsController {
     @Body() body: unknown,
   ) {
     return this.projects.setShare(userId, id, parseShare(body));
+  }
+
+  @Get(':id/comments')
+  listComments(@UserId() userId: string, @Param('id') id: string) {
+    return this.comments.listOwn(userId, id);
+  }
+
+  @Patch(':id/comments/:commentId')
+  resolveComment(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body() body: unknown,
+  ) {
+    return this.comments.setResolved(userId, id, commentId, parseResolved(body));
+  }
+
+  @Delete(':id/comments/:commentId')
+  @HttpCode(204)
+  async removeComment(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+  ) {
+    await this.comments.remove(userId, id, commentId);
   }
 
   @Delete(':id')

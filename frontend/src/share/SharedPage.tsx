@@ -9,6 +9,7 @@ import { closeProject, openShared, useSync } from "../store/projectSync";
 import { EstimateTables, Warning } from "../estimate/EstimateTables";
 import { buildEstimate } from "../estimate/estimateList";
 import { Button, Logo } from "../ui";
+import SharedComments from "./SharedComments";
 
 const ERRORS = {
   missing: {
@@ -68,10 +69,10 @@ export default function SharedPage() {
       </main>
     );
   }
-  return <View />;
+  return <View token={token} />;
 }
 
-function View() {
+function View({ token }: { token: string }) {
   const projectName = useRoomStore((s) => s.projectName);
   const building = useBuilding();
   const roof = useRoomStore((s) => s.roof);
@@ -109,6 +110,7 @@ function View() {
           <Warning>Є матеріал без ціни, тому він не входить у суму.</Warning>
         )}
         <EstimateTables estimate={estimate} />
+        <SharedComments token={token} rooms={rooms} />
       </main>
     </div>
   );

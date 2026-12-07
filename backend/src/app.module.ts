@@ -13,6 +13,7 @@ import { ProjectsController } from './projects/projects.controller.js';
 import { SharedController } from './projects/shared.controller.js';
 import { AdminUsersController } from './users/admin-users.controller.js';
 import { ProjectsService } from './projects/projects.service.js';
+import { CommentsService } from './projects/comments.service.js';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { ProjectsService } from './projects/projects.service.js';
     PrismaService,
     AuthService,
     ProjectsService,
+    CommentsService,
     AdviceService,
     GeminiClient,
   ],

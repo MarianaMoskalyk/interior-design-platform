@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   CloudOff,
@@ -8,6 +8,7 @@ import {
   DraftingCompass,
   Redo2,
   Save,
+  MessageSquare,
   Share2,
   Sparkles,
   Undo2,
@@ -17,6 +18,9 @@ import { saveBeforeLeave, saveProject, useSync } from "../store/projectSync";
 import type { SaveStatus } from "../store/projectSync";
 import { useRoomStore } from "../store/roomStore";
 import ShareDialog from "../share/ShareDialog";
+import CommentsDialog from "../share/CommentsDialog";
+import { openCount, projectComments } from "../share/comments";
+import type { ProjectComment } from "../share/comments";
 import FloorSwitcher from "./FloorSwitcher";
 import { Button, IconButton, Logo, Segmented } from "../ui";
 
@@ -117,6 +121,26 @@ export default function TopBar({
   const { id = "" } = useParams();
   const local = useSync((s) => s.save === "local");
   const [sharing, setSharing] = useState(false);
+  const [reading, setReading] = useState(false);
+  // null — ще не завантажено або сервера немає.
+  const [comments, setComments] = useState<ProjectComment[] | null>(null);
+  useEffect(() => {
+    if (local || !id) return;
+    let active = true;
+    const load = () =>
+      projectComments(id).then(
+        (r) => active && setComments(r),
+        () => undefined,
+      );
+    void load();
+    // Нові коментарі з'являються, поки власник працює.
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [id, local]);
+  const unread = comments ? openCount(comments) : 0;
   const leave = async (to: string) => {
     if (
       (await saveBeforeLeave()) ||
@@ -192,6 +216,20 @@ export default function TopBar({
           AI-порадник
         </Button>
         <Button
+          disabled={local}
+          title={local ? "Без сервера коментарів немає" : "Коментарі за посиланням"}
+          aria-label={unread ? `Коментарі: ${unread} нових` : "Коментарі"}
+          onClick={() => setReading(true)}
+          className="relative"
+        >
+          <MessageSquare size={16} />
+          {unread > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 grid place-items-center rounded-full bg-accent text-[11px] font-semibold text-white">
+              {unread}
+            </span>
+          )}
+        </Button>
+        <Button
           variant="primary"
           aria-label="Поділитися"
           disabled={local}
@@ -207,6 +245,19 @@ export default function TopBar({
       </div>
       {sharing && (
         <ShareDialog projectId={id} onClose={() => setSharing(false)} />
+      )}
+      {reading && (
+        <CommentsDialog
+          projectId={id}
+          comments={comments}
+          onChange={setComments}
+          onShare={() => {
+            setReading(false);
+            void saveProject();
+            setSharing(true);
+          }}
+          onClose={() => setReading(false)}
+        />
       )}
     </header>
   );
