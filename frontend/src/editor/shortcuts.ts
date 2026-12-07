@@ -22,6 +22,7 @@ export const SHORTCUTS: [keys: string, action: string][] = [
   ["S", "Увімкнути або вимкнути прилипання"],
   ["Shift під час руху", "Тимчасово без прилипання"],
   ["2 / 3", "2D-план / 3D"],
+  ["W A S D / стрілки", "Прогулянка: іти; мишею — роззиратися, Esc — вийти"],
   ["?", "Ця підказка"],
 ];
 
@@ -97,6 +98,14 @@ export function useShortcuts(
         return;
       }
       if (e.altKey) return;
+      // Під час прогулянки літери й стрілки ведуть камеру, Esc — вихід.
+      if (s.walking) {
+        if (e.code === "Escape") {
+          done();
+          s.setWalking(false);
+        }
+        return;
+      }
 
       const arrow = ARROWS[e.code];
       if (arrow) {

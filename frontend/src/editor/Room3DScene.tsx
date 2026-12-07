@@ -9,7 +9,10 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Camera,
+  Footprints,
   House,
+  X,
 } from "lucide-react";
 import { BASEBOARD_CM, TILE_BAND } from "../calc/estimate";
 import { isOpeningCategory } from "./catalogData";
@@ -25,6 +28,8 @@ import { IconButton } from "../ui";
 import { WALL_THICKNESS as T, flatGeometry, wallGeometry } from "./wallGeometry";
 import { furnitureGeometry, lampOf, openingGeometry } from "./furnitureModels";
 import { SceneLights } from "./SceneLights";
+import { WalkControls } from "./WalkControls";
+import { SnapshotSource, downloadSnapshot } from "./snapshot";
 import { LowerFloors } from "./LowerFloors";
 import { RoofView } from "./RoofView";
 import { SEVERITY_COLOR, useSeverity } from "./useIssues";
@@ -471,7 +476,7 @@ function WallItem({
   const selectedId = useRoomStore((s) => s.selectedId);
   // Під дахом будинок видно ззовні, тож стіни не ховаємо.
   const showAll = useRoomStore(
-    (s) => s.showAllWalls || (s.showRoof && s.roof !== null),
+    (s) => s.showAllWalls || s.walking || (s.showRoof && s.roof !== null),
   );
   const chosen = useRoomStore(
     (s) =>
@@ -607,7 +612,7 @@ const SceneItem = memo(function SceneItem({
   const onWall = isWallItem(o.itemId);
   const lamp = lampOf(o.itemId, o.width / 100, o.depth / 100, o.height / 100);
   const rooms = useRoomStore((s) => s.rooms);
-  const showAll = useRoomStore((s) => s.showAllWalls);
+  const showAll = useRoomStore((s) => s.showAllWalls || s.walking);
   // Стіна, на якій висить річ: сховали стіну — ховаємо й річ.
   const wall = useMemo(() => {
     if (!onWall) return null;
@@ -756,16 +761,20 @@ type PlanSize = ReturnType<typeof planSize>;
 function CameraRig({
   controls,
   plan,
+  walking,
 }: {
   controls: React.RefObject<Orbit | null>;
   plan: PlanSize;
+  walking: boolean;
 }) {
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
+    // Після прогулянки повертаємося до огляду всього плану.
+    if (walking) return;
     homeView(camera, controls.current, plan);
     invalidate();
-  }, [camera, controls, invalidate, plan]);
+  }, [camera, controls, invalidate, plan, walking]);
   return null;
 }
 
@@ -792,7 +801,11 @@ export default function Room3DScene() {
   const select = useRoomStore((s) => s.select);
   const severity = useSeverity();
   const viewOnly = useSync((s) => s.viewOnly);
+  const walking = useRoomStore((s) => s.walking);
+  const setWalking = useRoomStore((s) => s.setWalking);
   const orbit = useRef<Orbit>(null);
+  // Закрили редактор — прогулянка не має пережити його.
+  useEffect(() => () => setWalking(false), [setWalking]);
   const gizmo = useRef<Gizmo>(null);
   // Камеру повертаємо, лише коли змінилися самі розміри плану.
   const key = JSON.stringify(planSize(rooms));
@@ -803,9 +816,9 @@ export default function Room3DScene() {
     Boolean((gizmo.current as unknown as { axis?: string | null })?.axis);
   const pick = useCallback(
     (id: string) => {
-      if (!viewOnly && !onGizmo()) select(id);
+      if (!viewOnly && !walking && !onGizmo()) select(id);
     },
-    [select, viewOnly],
+    [select, viewOnly, walking],
   );
 
   const addItem = useRoomStore((s) => s.addItem);
@@ -871,17 +884,55 @@ export default function Room3DScene() {
             gizmoRef={gizmo}
           />
         ))}
-        <OrbitControls
-          ref={orbit}
-          makeDefault
-          enableDamping={false}
-          maxPolarAngle={Math.PI / 2.02}
-          minDistance={0.8}
-          maxDistance={plan.size * 4}
-        />
-        <CameraRig controls={orbit} plan={plan} />
+        {walking ? (
+          <WalkControls />
+        ) : (
+          <OrbitControls
+            ref={orbit}
+            makeDefault
+            enableDamping={false}
+            maxPolarAngle={Math.PI / 2.02}
+            minDistance={0.8}
+            maxDistance={plan.size * 4}
+          />
+        )}
+        <CameraRig controls={orbit} plan={plan} walking={walking} />
+        <SnapshotSource />
       </Canvas>
 
+      {walking && (
+        <div
+          role="status"
+          className={`absolute ${viewOnly ? "bottom-3" : "bottom-20"} left-1/2 -translate-x-1/2 z-10 flex items-center gap-3 rounded-panel border border-line bg-surface/95 py-1.5 pl-3 pr-1.5 text-[13px] shadow-lg`}
+        >
+          <Footprints size={16} className="shrink-0 text-accent" />
+          <span>
+            <b>W A S D</b> або стрілки — іти, тягніть мишею — роззиратися
+          </span>
+          <IconButton label="Вийти з прогулянки (Esc)" onClick={() => setWalking(false)}>
+            <X size={18} />
+          </IconButton>
+        </div>
+      )}
+
+      <div
+        role="group"
+        aria-label="Прогулянка й знімок"
+        className={`absolute ${viewOnly ? "bottom-34" : "bottom-51"} right-12 flex flex-col gap-1 rounded-panel border border-line bg-surface/95 p-1 shadow-lg`}
+      >
+        <IconButton
+          label={walking ? "Вийти з прогулянки (Esc)" : "Прогулянка від першої особи"}
+          active={walking}
+          onClick={() => setWalking(!walking)}
+        >
+          <Footprints size={18} />
+        </IconButton>
+        <IconButton label="Зберегти знімок 3D (PNG)" onClick={downloadSnapshot}>
+          <Camera size={18} />
+        </IconButton>
+      </div>
+
+      {!walking && (
       <div
         role="group"
         aria-label="Камера"
@@ -910,6 +961,7 @@ export default function Room3DScene() {
           <ChevronDown size={18} />
         </IconButton>
       </div>
+      )}
     </>
   );
 }

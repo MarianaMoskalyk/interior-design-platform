@@ -130,6 +130,10 @@ export default function EditorPage() {
 
 function Workspace() {
   const [view, setView] = useState<ViewMode>("3d");
+  // Прогулянка буває лише в 3D.
+  useEffect(() => {
+    if (view === "2d") useRoomStore.getState().setWalking(false);
+  }, [view]);
   const [aiOpen, setAiOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const openHelp = useCallback(() => setHelpOpen(true), []);
