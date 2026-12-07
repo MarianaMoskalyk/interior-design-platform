@@ -218,7 +218,7 @@ export default function TopBar({
         <Button
           disabled={local}
           title={local ? "Без сервера коментарів немає" : "Коментарі за посиланням"}
-          aria-label={unread ? `Коментарі: ${unread} нових` : "Коментарі"}
+          aria-label={unread ? `Коментарі, не враховано: ${unread}` : "Коментарі"}
           onClick={() => setReading(true)}
           className="relative"
         >
