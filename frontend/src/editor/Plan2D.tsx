@@ -146,7 +146,7 @@ function DraftLayer({ hover, scale }: { hover: Point | null; scale: number }) {
   );
 }
 
-const WALL = 12; // товщина стіни на плані, см
+const WALL = 12; // товщина стіни на плані, см (так само в drawings/PlanSheet)
 const RULER = 24; // товщина лінійки, px
 const MARGIN = 90; // місце навколо кімнати для розмірів, см
 const INK = "#1d2030";
@@ -160,7 +160,7 @@ interface View {
 }
 
 /** Умовне позначення об'єкта; локальні координати від центра, см. */
-const Symbol2D = memo(function Symbol2D({ o }: { o: SceneObject }) {
+export const Symbol2D = memo(function Symbol2D({ o }: { o: SceneObject }) {
   const { width: w, depth: d } = o;
   const base = { vectorEffect: "non-scaling-stroke" as const };
   switch (modelOf(o.itemId)) {
@@ -205,6 +205,27 @@ const Symbol2D = memo(function Symbol2D({ o }: { o: SceneObject }) {
         </>
       );
     }
+    case "socket":
+    case "socket-double":
+      // Розетка: півколо з рисками, подвійна — дві риски.
+      return (
+        <>
+          <path d="M-7 0A7 7 0 0 1 7 0Z" {...base} />
+          <line x1={-9} y1={0} x2={9} y2={0} {...base} />
+          {(modelOf(o.itemId) === "socket-double" ? [-3, 3] : [0]).map((x) => (
+            <line key={x} x1={x} y1={-7} x2={x} y2={-11} {...base} />
+          ))}
+        </>
+      );
+    case "switch":
+      // Вимикач: коло з навскісною рискою.
+      return (
+        <>
+          <circle r={5} {...base} />
+          <line x1={3.5} y1={-3.5} x2={10} y2={-10} {...base} />
+          <line x1={10} y1={-10} x2={13} y2={-7} {...base} />
+        </>
+      );
     case "chair":
     case "bar-stool":
       return (
@@ -223,7 +244,7 @@ const Symbol2D = memo(function Symbol2D({ o }: { o: SceneObject }) {
 });
 
 /** Двері, вікно чи отвір; локальна +Y дивиться в кімнату, стіна — у бік −Y. */
-function OpeningSymbol({ o }: { o: Opening }) {
+export function OpeningSymbol({ o }: { o: Opening }) {
   const w = o.width;
   const base = { vectorEffect: "non-scaling-stroke" as const };
   const leaf = (hinge: number, length: number) => (
@@ -407,7 +428,7 @@ export function MiniPlan({ onOpen }: { onOpen: () => void }) {
 }
 
 /** Розмірна лінія з підписом. */
-function Dimension({
+export function Dimension({
   x1,
   y1,
   x2,

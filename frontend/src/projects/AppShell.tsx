@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ChevronDown,
   CircleHelp,
+  DraftingCompass,
   Folder,
   LayoutGrid,
   LogOut,
@@ -18,7 +19,7 @@ import { logout, useAuth } from "../store/auth";
 import { Button, Logo } from "../ui";
 import { Menu } from "../ui/Menu";
 
-type Section = "projects" | "estimate" | "catalog" | "ai" | "settings";
+type Section = "projects" | "estimate" | "drawings" | "catalog" | "ai" | "settings";
 const SECTIONS: {
   id: Section;
   to: string;
@@ -29,6 +30,7 @@ const SECTIONS: {
 }[] = [
   { id: "projects", to: "/dashboard", label: "Проєкти", icon: Folder },
   { id: "estimate", to: "/estimate", label: "Кошторис", icon: ReceiptText },
+  { id: "drawings", to: "/drawings", label: "Креслення", icon: DraftingCompass },
   { id: "catalog", to: "/catalog", label: "Каталог", icon: LayoutGrid },
   { id: "ai", to: "/ai", label: "AI-помічник", short: "AI", icon: Sparkles },
 ];

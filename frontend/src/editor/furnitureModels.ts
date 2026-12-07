@@ -187,6 +187,12 @@ const BUILDERS: Record<string, (w: number, d: number, h: number) => Part[]> = {
     { size: [0.02, 0.02, d * 0.5], at: [0, h * 0.45, -d / 4], color: METAL },
     { shape: "cylinder", size: [w, h * 0.55, d * 0.6], at: [0, h * 0.6, d * 0.15], color: "#f3e6c8" },
   ],
+  socket: (w, d, h) => socketParts(w, d, h, 1),
+  "socket-double": (w, d, h) => socketParts(w, d, h, 2),
+  switch: (w, d, h) => [
+    { size: [w, h, d * 0.5], at: [0, h / 2, -d / 4], color: WHITE },
+    { size: [w * 0.55, h * 0.6, d * 0.3], at: [0, h / 2, d * 0.1], color: "#eceae6" },
+  ],
   plant: (w, d, h) => [
     { shape: "cylinder", size: [w * 0.6, h * 0.28, d * 0.6], at: [0, h * 0.14, 0], color: "#c9bba8" },
     { shape: "cylinder", size: [0.04, h * 0.4, 0.04], at: [0, h * 0.4, 0], color: WOOD_DARK },
@@ -242,6 +248,19 @@ const fallback = (w: number, d: number, h: number): Part[] => [
 ];
 
 /** Лиштва отвору без дверей: тонка рамка по краю, без порога внизу. */
+/** Розетка: біла рамка, гнізда й по два отвори в кожному. */
+function socketParts(w: number, d: number, h: number, count: number): Part[] {
+  const parts: Part[] = [{ size: [w, h, d * 0.5], at: [0, h / 2, -d / 4], color: WHITE }];
+  const step = w / count;
+  for (let i = 0; i < count; i++) {
+    const x = -w / 2 + step * (i + 0.5);
+    parts.push({ size: [step * 0.7, h * 0.7, 0.004], at: [x, h / 2, 0.002], color: "#eceae6" });
+    for (const s of [-1, 1])
+      parts.push({ size: [0.007, 0.007, 0.003], at: [x + s * 0.01, h / 2, 0.0045], color: "#3a3a3a" });
+  }
+  return parts;
+}
+
 const TRIM = "#f3efe8";
 
 /** Обрамлення арки: стояки до початку вигину й дуга з коротких планок. */

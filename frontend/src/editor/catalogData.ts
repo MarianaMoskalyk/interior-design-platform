@@ -25,7 +25,8 @@ export type ObjectGroup =
   | "tables"
   | "beds"
   | "storage"
-  | "decor";
+  | "decor"
+  | "electric";
 
 export const GROUPS: { value: ObjectGroup | "all"; label: string }[] = [
   { value: "all", label: "Усі" },
@@ -35,6 +36,7 @@ export const GROUPS: { value: ObjectGroup | "all"; label: string }[] = [
   { value: "beds", label: "Ліжка" },
   { value: "storage", label: "Шафи" },
   { value: "decor", label: "Декор" },
+  { value: "electric", label: "Електрика" },
 ];
 
 export interface CatalogItem {
@@ -73,7 +75,7 @@ const object = (
 ): CatalogItem => ({
   id,
   name,
-  category: group === "decor" ? "decor" : "furniture",
+  category: group === "decor" || group === "electric" ? "decor" : "furniture",
   group,
   width,
   depth,
@@ -101,6 +103,9 @@ export const OBJECTS: CatalogItem[] = [
   object("rug", "Килим", "decor", 200, 140, 2),
   object("painting", "Картина", "decor", 90, 4, 60),
   object("curtains", "Штори", "decor", 200, 15, 250),
+  object("socket", "Розетка", "electric", 8, 4, 8),
+  object("socket-double", "Розетка подвійна", "electric", 15, 4, 8),
+  object("switch", "Вимикач", "electric", 8, 4, 8),
 ];
 
 export const OPENINGS: CatalogItem[] = [

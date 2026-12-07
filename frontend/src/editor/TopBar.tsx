@@ -5,6 +5,7 @@ import {
   Keyboard,
   Pencil,
   ReceiptText,
+  DraftingCompass,
   Redo2,
   Save,
   Share2,
@@ -176,6 +177,15 @@ export default function TopBar({
         >
           <ReceiptText size={16} />
           <span className="hidden 2xl:inline">Кошторис</span>
+        </Button>
+        <Button
+          disabled={local}
+          title={local ? "Без сервера креслення недоступні" : "Креслення для майстрів"}
+          aria-label="Креслення"
+          onClick={() => void leave(`/drawings/${encodeURIComponent(id)}`)}
+        >
+          <DraftingCompass size={16} />
+          <span className="hidden 2xl:inline">Креслення</span>
         </Button>
         <Button aria-pressed={aiOpen} onClick={onToggleAi}>
           <Sparkles size={16} className="text-accent" />

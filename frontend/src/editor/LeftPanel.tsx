@@ -7,6 +7,7 @@ import {
   DoorOpen,
   Grid2x2,
   LampFloor,
+  PlugZap,
   Plus,
   Search,
   Sofa,
@@ -35,6 +36,7 @@ const GROUP_ICONS = {
   beds: BedDouble,
   storage: Warehouse,
   decor: LampFloor,
+  electric: PlugZap,
 };
 
 function ItemIcon({ item }: { item: CatalogItem }) {

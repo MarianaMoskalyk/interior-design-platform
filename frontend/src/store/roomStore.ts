@@ -34,7 +34,7 @@ import { OVERHANG, PITCH } from "../calc/roof";
 import type { RoofShape } from "../calc/roof";
 import type { Underlay } from "../editor/underlay";
 import { OBJECTS, OPENINGS, isOpeningCategory } from "../editor/catalogData";
-import { catalog, isCeilingItem, isCurtains, isWallItem } from "./catalog";
+import { catalog, isCeilingItem, isCurtains, isWallItem, mountCenterOf } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
 
 export type { Opening, SceneObject };
@@ -270,7 +270,7 @@ function hangItem(
   target ??= freeWallSpot(room, rooms, openings, objects);
   draft.elevation = isCurtains(item.id)
     ? Math.max(0, high - CURTAIN_GAP_CM - draft.height)
-    : Math.max(0, Math.min(PICTURE_CENTER_CM - draft.height / 2, high - draft.height));
+    : Math.max(0, Math.min((mountCenterOf(item.id) ?? PICTURE_CENTER_CM) - draft.height / 2, high - draft.height));
   return (
     mountOnWall(draft, target, at ? rooms : [room]) ??
     `«${item.name}» не поміщається на цій стіні`
