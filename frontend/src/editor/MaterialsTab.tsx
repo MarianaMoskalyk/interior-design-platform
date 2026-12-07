@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { MAX_COATS, TILE_BAND, isPrep } from "../calc/estimate";
+import { MAX_COATS, MAX_RAPPORT, TILE_BAND, isPrep } from "../calc/estimate";
 import type { Renovation, Surface } from "../calc/estimate";
 import { activeRoom, useRoomStore } from "../store/roomStore";
 import type { Room } from "../store/roomStore";
@@ -54,6 +54,11 @@ function WorkFields({ room, surface }: { room: Room; surface: Surface }) {
     if (next.length) set(surface, { walls: next });
   };
   const showCoats = layered(surface, current.materialId);
+  // Шпалери в рулонах рахуємо смугами, з урахуванням рапорту.
+  const roll =
+    surface === "wall" &&
+    catalog.materials.find((m) => m.id === current.materialId)?.unit === "roll";
+  const strips = estimate?.surfaces.wall.strips;
 
   return (
     <div className="mb-3 p-2.5 space-y-2.5 rounded-xl border border-line">
@@ -123,6 +128,26 @@ function WorkFields({ room, surface }: { room: Room; surface: Surface }) {
                 onCommit={(to) => set("tile", { band: { from: Math.min(band.from, to - 10), to } })}
               />
             </div>
+          )}
+          {roll && part !== "area" && (
+            <>
+              <NumberField
+                key={`${room.id}:wall:rapport`}
+                label="Рапорт малюнка"
+                unit="см"
+                value={current.rapport ?? 0}
+                min={0}
+                max={MAX_RAPPORT}
+                onCommit={(rapport) => set("wall", { rapport })}
+              />
+              {strips && strips.count > 0 && (
+                <p className="text-[12px] text-ink-2 tabular-nums">
+                  {strips.count} смуг по {num(strips.length / 100)} м, у рулоні{" "}
+                  {strips.perRoll}. Рапорт указано на етикетці; 0 — малюнок
+                  без підгонки.
+                </p>
+              )}
+            </>
           )}
           {surface === "tile" && (
             <p className="text-[12px] text-ink-2">

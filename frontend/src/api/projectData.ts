@@ -3,7 +3,7 @@ import type { Opening, RoomShape, SceneObject } from "../editor/geometry";
 import { roomsProblem } from "../editor/polygon";
 import type { Point } from "../editor/polygon";
 import { ROOM_MAX, ROOM_MIN } from "../editor/roomValidation";
-import { DEFAULT_COATS, FINISHES, MAX_COATS, SURFACES, TILE_BAND, isPrep } from "../calc/estimate";
+import { DEFAULT_COATS, FINISHES, MAX_COATS, MAX_RAPPORT, SURFACES, TILE_BAND, isPrep } from "../calc/estimate";
 import { catalog } from "../store/catalog";
 import type { Band, FinishSurface, Surface } from "../calc/estimate";
 import { FIRST_FLOOR, MAX_FLOORS, contentOf, mergeFloors } from "../store/floors";
@@ -27,19 +27,20 @@ const TILE_COLOR = "#eef1f2";
 export interface SavedWork {
   renovation?: "new";
   surfaces?: Partial<
-    Record<Surface, { coats?: number; walls?: number[]; area?: number; band?: Band }>
+    Record<Surface, { coats?: number; walls?: number[]; area?: number; band?: Band; rapport?: number }>
   >;
 }
 
 function workOf(room: Room): SavedWork | undefined {
   const surfaces: NonNullable<SavedWork["surfaces"]> = {};
   for (const s of SURFACES) {
-    const { coats, walls, area, band } = room.surfaces[s];
+    const { coats, walls, area, band, rapport } = room.surfaces[s];
     const w = {
       ...(coats !== DEFAULT_COATS[s] && { coats }),
       ...(walls !== null && { walls }),
       ...(area !== null && { area }),
       ...(band && (band.from !== TILE_BAND.from || band.to !== TILE_BAND.to) && { band }),
+      ...(rapport && { rapport }),
     };
     if (Object.keys(w).length) surfaces[s] = w;
   }
@@ -290,6 +291,8 @@ function parseRoom(v: unknown): Room | null {
     const walls = w.walls ?? null;
     const area = w.area ?? null;
     const band = w.band;
+    const rapport = w.rapport;
+    if (rapport !== undefined && !isNumber(rapport, 0, MAX_RAPPORT)) return null;
     if (
       band !== undefined &&
       !(isRecord(band) && isNumber(band.from, 0, 2000) && isNumber(band.to, 0, 2000) && band.to > band.from)
@@ -310,6 +313,7 @@ function parseRoom(v: unknown): Room | null {
       walls: walls as number[] | null,
       area,
       ...(band && { band: { from: band.from as number, to: band.to as number } }),
+      ...(typeof rapport === "number" && rapport > 0 && { rapport }),
     };
   }
   if (v.floor !== undefined && !isText(v.floor)) return null;

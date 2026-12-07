@@ -96,7 +96,7 @@ function parseWork(value: unknown, edges: number) {
   const work: {
     renovation?: 'new';
     surfaces?: Partial<
-      Record<string, { coats?: number; walls?: number[]; area?: number; band?: { from: number; to: number } }>
+      Record<string, { coats?: number; walls?: number[]; area?: number; band?: { from: number; to: number }; rapport?: number }>
     >;
   } = {};
   if (w.renovation !== undefined)
@@ -132,6 +132,11 @@ function parseWork(value: unknown, edges: number) {
         const to = number(band.to, 'Плитка до', 0, 2000);
         if (to <= from) fail('Смуга плитки: верх має бути вище низу');
         out.band = { from, to };
+      }
+      if (item.rapport !== undefined) {
+        // Крок малюнка шпалер, см.
+        if (s !== 'wall') fail('Рапорт — лише для шпалер на стінах');
+        out.rapport = number(item.rapport, 'Рапорт', 0, 150);
       }
       surfaces[s] = out;
     }

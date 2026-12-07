@@ -31,6 +31,8 @@ export interface SurfaceWork {
   area: number | null;
   /** Смуга по висоті від підлоги, см; лише для плитки на стінах. */
   band?: Band;
+  /** Крок повтору малюнка шпалер, см; 0 чи немає — малюнок без підгонки. */
+  rapport?: number;
 }
 
 /** Від якої до якої висоти над підлогою кладуть плитку, см. */
@@ -79,6 +81,33 @@ export interface MaterialPrice {
   coverage: number;
   /** Ціна одиниці, грн; null — не задано. */
   price: number | null;
+  /** Рулон шпалер, м: тоді рахуємо смугами, а не площею. */
+  roll?: Roll;
+}
+
+export interface Roll {
+  width: number;
+  length: number;
+}
+
+/** Рулон за покриттям: до 6 м² — вузький 0,53 м, ширші — метрові 1,06 м. */
+export function rollOf(coverage: number): Roll {
+  const width = coverage <= 6 ? 0.53 : 1.06;
+  return { width, length: clean(coverage / width) };
+}
+
+/** Найбільший рапорт, см. */
+export const MAX_RAPPORT = 150;
+/** Запас на підрізання кожної смуги, см. */
+export const STRIP_ALLOWANCE = 10;
+
+/** Як порахували шпалери: смуги, їхня довжина й скільки в рулоні. */
+export interface Strips {
+  count: number;
+  /** Довжина смуги з підрізанням і підгонкою малюнка, см. */
+  length: number;
+  perRoll: number;
+  rapport: number;
 }
 
 export interface SurfaceEstimate {
@@ -93,6 +122,8 @@ export interface SurfaceEstimate {
   quantity: number | null;
   /** null — немає матеріалу або його ціни. */
   cost: number | null;
+  /** Лише для шпалер у рулонах. */
+  strips?: Strips;
 }
 
 export interface Estimate {
@@ -204,6 +235,48 @@ export function bandArea(
   return Math.max(0, clean((gross - holes) / 10_000));
 }
 
+/**
+ * Шпалери смугами. Смуг на стіні — довжина без дверей ÷ ширина рулону,
+ * округлено вгору; під вікнами й над ними клеять залишки. Довжина смуги —
+ * висота над плиткою плюс підрізання, округлена вгору до кратного рапорту.
+ * heights — висота шпалер на кожній стіні, см; 0 — стіну не клеять.
+ */
+export function wallpaperStrips(
+  room: RoomSize,
+  openings: OpeningSize[],
+  heights: number[],
+  roll: Roll,
+  rapport = 0,
+): Strips {
+  assertPositive("Ширина рулону", roll.width);
+  assertPositive("Довжина рулону", roll.length);
+  if (!Number.isFinite(rapport) || rapport < 0 || rapport > MAX_RAPPORT)
+    throw new RangeError(`Рапорт: від 0 до ${MAX_RAPPORT} см`);
+  const n = room.points.length;
+  const width = roll.width * 100;
+  let count = 0;
+  let tallest = 0;
+  for (let w = 0; w < n; w++) {
+    const h = heights[w] ?? 0;
+    if (h <= 0) continue;
+    const a = room.points[w];
+    const b = room.points[(w + 1) % n];
+    // Двері й отвори до підлоги, що займають майже всю висоту, не обклеюють.
+    const doors = openings
+      .filter((o) => o.edge === w && (o.sill ?? 0) < BASEBOARD_CM && o.height >= h * 0.7)
+      .reduce((sum, o) => sum + o.width, 0);
+    const length = Math.max(0, Math.hypot(b.x - a.x, b.y - a.y) - doors);
+    count += Math.ceil(clean(length / width));
+    tallest = Math.max(tallest, h);
+  }
+  const base = tallest + STRIP_ALLOWANCE;
+  const length = rapport > 0 ? Math.ceil(clean(base / rapport)) * rapport : Math.ceil(base);
+  const perRoll = Math.floor(clean((roll.length * 100) / length));
+  if (count && perRoll < 1)
+    throw new RangeError("Рулон коротший за одну смугу");
+  return { count, length, perRoll, rapport };
+}
+
 /** Площа одного шару з урахуванням вибраної ділянки. */
 function workArea(full: number, work: SurfaceWork, walls?: () => number) {
   if (work.area !== null) {
@@ -299,6 +372,29 @@ export function estimateRoom(
         )
       : wall;
   const ceiling = workArea(floor, of("ceiling"));
+  // Шпалери в рулонах рахуємо смугами: на стінах під плиткою — лише вище смуги.
+  const wallpaper = (est: SurfaceEstimate): SurfaceEstimate => {
+    const m = materials.wall;
+    if (!m?.roll || wallWork.area !== null || est.quantity === null) return est;
+    const H = room.height * 100;
+    const tiled = (w: number) =>
+      tile > 0 && tileWork.area === null && band.from <= 0 &&
+      (tileWork.walls === null || tileWork.walls.includes(w));
+    const heights = room.points.map((_, w) =>
+      wallWork.walls !== null && !wallWork.walls.includes(w)
+        ? 0
+        : Math.max(0, H - (tiled(w) ? Math.min(band.to, H) : 0)),
+    );
+    const strips = wallpaperStrips(room, openings, heights, m.roll, wallWork.rapport ?? 0);
+    const quantity = strips.count ? Math.ceil(strips.count / strips.perRoll) : 0;
+    return {
+      ...est,
+      coats: 1,
+      quantity,
+      cost: m.price === null ? null : round2(quantity * m.price),
+      strips,
+    };
+  };
   const surface = (s: Surface, area: number) =>
     estimateSurface(area, materials[s] ?? null, of(s).coats);
   // Ґрунтують і шпаклюють ті самі ділянки стін і стелі, що й оздоблюють.
@@ -311,7 +407,7 @@ export function estimateRoom(
     putty: prep("putty"),
     floor: surface("floor", workArea(floor, of("floor"))),
     ceiling: surface("ceiling", ceiling),
-    wall: surface("wall", painted),
+    wall: wallpaper(surface("wall", painted)),
     tile: tile ? surface("tile", tile) : skipped(tileWork.coats),
     baseboard: estimateSurface(
       baseboardLength(room, openings),

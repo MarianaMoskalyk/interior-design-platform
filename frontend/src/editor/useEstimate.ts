@@ -1,6 +1,6 @@
 import { archArea } from "./arch";
 import { useMemo } from "react";
-import { SURFACES, estimateRoom, estimateSurface, isPrep, round2 } from "../calc/estimate";
+import { SURFACES, estimateRoom, estimateSurface, isPrep, rollOf, round2 } from "../calc/estimate";
 import type {
   Estimate,
   MaterialPrice,
@@ -27,7 +27,14 @@ export const priceOf = (s: Chosen) =>
 
 function toPrice(s: Chosen): MaterialPrice | null {
   const m = findMaterial(s.materialId);
-  return m && { coverage: m.coverage_per_unit, price: priceOf(s) };
+  return (
+    m && {
+      coverage: m.coverage_per_unit,
+      price: priceOf(s),
+      // Шпалери в рулонах рахуємо смугами.
+      ...(m.unit === "roll" && { roll: rollOf(m.coverage_per_unit) }),
+    }
+  );
 }
 
 /** Отвори кімнати: власні та пробиті із сусідніх. Розміри в см. */
@@ -56,11 +63,13 @@ export function layered(surface: Surface, materialId: string | null) {
 
 /** Шари й ділянка, які справді йдуть у розрахунок. */
 export function workOf(room: Room, surface: Surface): SurfaceWork {
-  const { coats, walls, area, materialId } = room.surfaces[surface];
+  const { coats, walls, area, materialId, band, rapport } = room.surfaces[surface];
   return {
     coats: layered(surface, materialId) ? coats : 1,
-    walls: surface === "wall" ? walls : null,
+    walls: surface === "wall" || surface === "tile" ? walls : null,
     area: surface === "baseboard" || isPrep(surface) ? null : area,
+    ...(surface === "tile" && band && { band }),
+    ...(surface === "wall" && rapport && { rapport }),
   };
 }
 

@@ -87,7 +87,7 @@ export default function CalculationPanel() {
         <p className="mt-1 text-[12px] text-ink-2 tabular-nums">
           Від площі стін віднято двері, вікна й отвори:{" "}
           {num2(estimate.openingsArea)} м². Кількість = площа + 10&nbsp;% ×
-          шари ÷ покриття одиниці.
+          шари ÷ покриття одиниці; шпалери в рулонах — смугами.
         </p>
         <div className="mt-2 px-3 min-h-11 py-1.5 flex items-center justify-between gap-2 rounded-control bg-accent-soft text-accent-strong font-semibold">
           <span className="text-[13px]">

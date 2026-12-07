@@ -1,7 +1,7 @@
 import { ROOF_ID } from "../api/projectData";
 import type { SavedScene } from "../api/projectData";
 import { SURFACES, round2 } from "../calc/estimate";
-import type { Surface } from "../calc/estimate";
+import type { Strips, Surface } from "../calc/estimate";
 import { SURFACE_LABELS, UNIT_LABELS } from "../editor/catalogData";
 import type { SurfaceType } from "../editor/catalogData";
 import { estimateScene, findMaterial, priceOf, workOf } from "../editor/useEstimate";
@@ -24,6 +24,8 @@ export interface MaterialRow {
   price: number | null;
   ownPrice: boolean;
   cost: number | null;
+  /** Шпалери в рулонах: скільки смуг і якої довжини. */
+  strips?: Strips;
 }
 
 export interface ItemRow {
@@ -103,6 +105,7 @@ export function buildEstimate(scene: SavedScene): EstimateList {
         price: m ? priceOf(chosen) : null,
         ownPrice: m !== null && chosen.customPrice !== null,
         cost: e.cost,
+        ...(e.strips && { strips: e.strips }),
       };
     }),
   );
@@ -159,8 +162,14 @@ export function buildEstimate(scene: SavedScene): EstimateList {
 }
 
 /** «стіни 1, 3, 2 шари»: звідки взялася кількість. */
-export const workLabel = (m: Pick<MaterialRow, "scope" | "coats">) =>
-  m.coats > 1 ? `${m.scope}, ${m.coats} шари` : m.scope;
+export const workLabel = (m: Pick<MaterialRow, "scope" | "coats" | "strips">) =>
+  m.strips && m.strips.count
+    ? `${m.scope}, ${m.strips.count} смуг по ${String(m.strips.length / 100).replace(".", ",")} м${
+        m.strips.rapport ? `, рапорт ${m.strips.rapport} см` : ""
+      }`
+    : m.coats > 1
+      ? `${m.scope}, ${m.coats} шари`
+      : m.scope;
 
 export const totalLabel = (e: EstimateList) =>
   e.hasUnknownCost || e.hasMissing ? "Разом, неповна сума" : "Разом";

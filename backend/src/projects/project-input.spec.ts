@@ -109,7 +109,7 @@ describe('parseProjectInput', () => {
 
   it('зберігає плитку смугою на вибраних стінах', () => {
     const p: any = validProject();
-    const work = { surfaces: { tile: { walls: [1, 3], band: { from: 0, to: 210 } } } };
+    const work = { surfaces: { tile: { walls: [1, 3], band: { from: 0, to: 210 } }, wall: { rapport: 64 } } };
     p.scene_data.rooms[0].work = work;
     p.materials.push({ room_id: p.scene_data.rooms[0].id, surface_type: 'tile', material_id: 'tile-metro', custom_price: null });
     expect(parseProjectInput(p).scene_data.rooms[0].work).toEqual(work);
@@ -125,6 +125,8 @@ describe('parseProjectInput', () => {
     ['порожній список стін', { surfaces: { wall: { walls: [] } } }],
     ['невідома поверхня', { surfaces: { roof: { coats: 1 } } }], // покрівля — у даху, не в кімнаті
     ['смуга для фарби', { surfaces: { wall: { band: { from: 0, to: 150 } } } }],
+    ['рапорт для підлоги', { surfaces: { floor: { rapport: 32 } } }],
+    ['завеликий рапорт', { surfaces: { wall: { rapport: 200 } } }],
     ['перевернута смуга', { surfaces: { tile: { band: { from: 150, to: 100 } } } }],
     ['смуга вище 20 м', { surfaces: { tile: { band: { from: 0, to: 2500 } } } }],
   ])('відхиляє обсяг робіт: %s', (_, work) => {

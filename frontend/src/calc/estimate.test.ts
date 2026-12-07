@@ -11,6 +11,8 @@ import {
   openingsArea,
   round2,
   wallsArea,
+  rollOf,
+  wallpaperStrips,
 } from "./estimate";
 
 const rect = (length: number, width: number, height: number) => ({
@@ -311,5 +313,58 @@ describe("плитка на стінах", () => {
     const e = estimateRoom(room, [], { wall: paint });
     expect(e.surfaces.tile.included).toBe(false);
     expect(e.surfaces.wall.area).toBeCloseTo(14 * 2.7);
+  });
+});
+
+describe("шпалери смугами", () => {
+  // 4 × 3 м, висота 2,4 м; двері 90 см на першій стіні.
+  const room = { points: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }], height: 2.4 };
+  const door = { width: 90, height: 210, sill: 0, edge: 0 };
+  const roll = rollOf(5.3);
+  const all = [240, 240, 240, 240];
+
+  it("рулон 0,53 × 10 м за покриттям, метровий — ширший", () => {
+    expect(roll).toEqual({ width: 0.53, length: 10 });
+    expect(rollOf(10.6)).toEqual({ width: 1.06, length: 10 });
+  });
+
+  it("рахує смуги без дверей і смуги в рулоні", () => {
+    // 310/53 → 6, 300/53 → 6, 400/53 → 8, 300/53 → 6: 26 смуг по 250 см, 4 у рулоні.
+    expect(wallpaperStrips(room, [door], all, roll)).toEqual({ count: 26, length: 250, perRoll: 4, rapport: 0 });
+  });
+
+  it("рапорт подовжує смугу й додає рулони", () => {
+    // 250 см → 4 повтори по 64 = 256 см, у рулоні лише 3 смуги.
+    expect(wallpaperStrips(room, [door], all, roll, 64)).toMatchObject({ length: 256, perRoll: 3 });
+    const paper = { coverage: 5.3, price: 600, roll };
+    const plain = estimateRoom(room, [door], { wall: paper });
+    const pattern = estimateRoom(room, [door], { wall: paper }, {
+      renovation: "refresh",
+      surfaces: { wall: { coats: 1, walls: null, area: null, rapport: 64 } },
+    });
+    expect([plain.surfaces.wall.quantity, plain.surfaces.wall.cost]).toEqual([7, 4200]);
+    expect(pattern.surfaces.wall.quantity).toBe(9);
+    expect(pattern.surfaces.wall.strips?.rapport).toBe(64);
+  });
+
+  it("стіни під плиткою клеять лише вище смуги, невибрані — ні", () => {
+    const paper = { coverage: 5.3, price: 600, roll };
+    const e = estimateRoom(room, [door], { wall: paper, tile: { coverage: 1, price: 500 } }, {
+      renovation: "refresh",
+      surfaces: {
+        wall: { coats: 1, walls: [0, 1], area: null },
+        tile: { coats: 1, walls: [1], area: null, band: { from: 0, to: 150 } },
+      },
+    });
+    // Стіна 1: 6 смуг; стіна 2 над плиткою: 6 смуг. Найвища смуга 250 см → 4 у рулоні.
+    expect(e.surfaces.wall.strips).toMatchObject({ count: 12, perRoll: 4 });
+    expect(e.surfaces.wall.quantity).toBe(3);
+  });
+
+  it("ділянка вручну й фарба лишаються за площею", () => {
+    const paint = estimateRoom(room, [door], { wall: { coverage: 10, price: 300 } });
+    expect(paint.surfaces.wall.strips).toBeUndefined();
+    expect(() => wallpaperStrips(room, [], all, roll, 200)).toThrow(RangeError);
+    expect(() => wallpaperStrips(room, [], all, { width: 0.53, length: 2 })).toThrow(/коротший/);
   });
 });

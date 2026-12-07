@@ -91,3 +91,24 @@ describe("toCsv", () => {
     expect(fileName("Дім/кухня: 1?")).toBe("Кошторис Дім кухня  1.csv");
   });
 });
+
+describe("обсяг робіт доходить до кошторису", () => {
+  it("плитка на вибраних стінах смугою і рапорт шпалер", () => {
+    const s = scene("studio");
+    const room = s.rooms[0];
+    room.surfaces.tile = { ...room.surfaces.tile, materialId: "tile-metro", walls: [0], band: { from: 0, to: 100 } };
+    const one = buildEstimate(s).materials.find((m) => m.surface === "tile")!;
+    room.surfaces.tile = { ...room.surfaces.tile, walls: null };
+    const all = buildEstimate(s).materials.find((m) => m.surface === "tile")!;
+    expect(one.area).toBeLessThan(all.area);
+    expect(one.scope).toBe("стіна 1");
+
+    room.surfaces.wall = { ...room.surfaces.wall, materialId: "wallpaper" };
+    const plain = buildEstimate(s).materials.find((m) => m.surface === "wall")!;
+    room.surfaces.wall = { ...room.surfaces.wall, rapport: 64 };
+    const pattern = buildEstimate(s).materials.find((m) => m.surface === "wall")!;
+    expect(plain.strips?.rapport).toBe(0);
+    expect(pattern.strips?.rapport).toBe(64);
+    expect(pattern.strips!.length).toBeGreaterThan(plain.strips!.length);
+  });
+});
