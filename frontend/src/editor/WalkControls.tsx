@@ -56,6 +56,12 @@ export function WalkControls() {
       );
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+      // Esc виходить і в редакторі, і на сторінці перегляду.
+      if (e.code === "Escape" && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        useRoomStore.getState().setWalking(false);
+        return;
+      }
       if (!(e.code in FORWARD || e.code in RIGHT)) return;
       e.preventDefault();
       keys.current.add(e.code);

@@ -98,14 +98,8 @@ export function useShortcuts(
         return;
       }
       if (e.altKey) return;
-      // Під час прогулянки літери й стрілки ведуть камеру, Esc — вихід.
-      if (s.walking) {
-        if (e.code === "Escape") {
-          done();
-          s.setWalking(false);
-        }
-        return;
-      }
+      // Під час прогулянки клавішами керує WalkControls.
+      if (s.walking) return;
 
       const arrow = ARROWS[e.code];
       if (arrow) {
