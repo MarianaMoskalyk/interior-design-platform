@@ -9,6 +9,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ProjectInput } from './project-input.js';
 import type { Shopping } from './shopping-input.js';
+import type { StageProgress } from './stages-input.js';
 import { upgradeScene } from './scene-upgrade.js';
 
 const include = { materials: true } as const;
@@ -33,6 +34,7 @@ const toDto = (p: Row) => ({
     custom_price: m.custom_price === null ? null : Number(m.custom_price),
   })),
   shopping: (p.shopping ?? null) as Shopping | null,
+  stages: (p.stages ?? null) as StageProgress | null,
   updated_at: p.updated_at,
 });
 
@@ -122,6 +124,9 @@ export class ProjectsService {
         ...(source.shopping !== null && {
           shopping: source.shopping as Prisma.InputJsonValue,
         }),
+        ...(source.stages !== null && {
+          stages: source.stages as Prisma.InputJsonValue,
+        }),
         materials: {
           create: source.materials.map((m) => ({
             material_id: m.material_id,
@@ -137,7 +142,20 @@ export class ProjectsService {
   }
 
   /** Покупки не змінюють сам проєкт, тож дату зміни лишаємо як була. */
-  async saveShopping(user_id: string, id: string, shopping: Shopping) {
+  saveShopping(user_id: string, id: string, shopping: Shopping) {
+    return this.saveExtra(user_id, id, { shopping }).then(() => shopping);
+  }
+
+  /** Етапи — так само окремо від сцени. */
+  saveStages(user_id: string, id: string, stages: StageProgress) {
+    return this.saveExtra(user_id, id, { stages }).then(() => stages);
+  }
+
+  private async saveExtra(
+    user_id: string,
+    id: string,
+    data: { shopping?: Shopping; stages?: StageProgress },
+  ) {
     const row = await this.prisma.project.findFirst({
       where: { id, user_id },
       select: { updated_at: true },
@@ -145,9 +163,8 @@ export class ProjectsService {
     if (!row) throw new NotFoundException('Проєкт не знайдено');
     await this.prisma.project.update({
       where: { id },
-      data: { shopping: shopping as unknown as Prisma.InputJsonValue, updated_at: row.updated_at },
+      data: { ...(data as Prisma.ProjectUpdateInput), updated_at: row.updated_at },
     });
-    return shopping;
   }
 
   async getShare(user_id: string, id: string) {
@@ -185,7 +202,7 @@ export class ProjectsService {
     });
     if (!row) throw new NotFoundException('Посилання не працює');
     // Покупки й бюджет — особисті, за посиланням їх не показуємо.
-    const { id: _id, description: _description, shopping: _s, ...view } = withoutUnderlays(toDto(row));
+    const { id: _id, description: _description, shopping: _s, stages: _st, ...view } = withoutUnderlays(toDto(row));
     return view;
   }
 

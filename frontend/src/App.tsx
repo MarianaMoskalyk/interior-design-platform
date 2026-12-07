@@ -16,6 +16,7 @@ const AiPage = lazy(() => import("./ai/AiPage"));
 const HelpPage = lazy(() => import("./help/HelpPage"));
 const EditorPage = lazy(() => import("./editor/EditorPage"));
 const DrawingsPage = lazy(() => import("./drawings/DrawingsPage"));
+const StagesPage = lazy(() => import("./stages/StagesPage"));
 
 function OldEditorRedirect() {
   const { projectId = "new" } = useParams();
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="/dashboard" element={<RequireAuth><ProjectsPage /></RequireAuth>} />
           <Route path="/projects/:id" element={<RequireAuth><EditorPage /></RequireAuth>} />
           <Route path="/estimate/:id?" element={<RequireAuth><EstimatePage /></RequireAuth>} />
+          <Route path="/stages/:id?" element={<RequireAuth><StagesPage /></RequireAuth>} />
           <Route path="/drawings/:id?" element={<RequireAuth><DrawingsPage /></RequireAuth>} />
           <Route path="/catalog"element={<RequireAuth><CatalogPage /></RequireAuth>} />
           <Route path="/shared/:token" element={<SharedPage />} />

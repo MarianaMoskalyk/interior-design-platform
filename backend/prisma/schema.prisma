@@ -82,6 +82,8 @@ model Project {
   scene_data    Json
   /// Список покупок: бюджет і позначки «куплено»
   shopping      Json?
+  /// Етапи ремонту: дата початку й виконані етапи
+  stages        Json?
   thumbnail_url String?
   is_shared     Boolean           @default(false)
   share_token   String?           @unique

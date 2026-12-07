@@ -6,6 +6,7 @@ import {
   DraftingCompass,
   Folder,
   LayoutGrid,
+  ListChecks,
   LogOut,
   Plus,
   ReceiptText,
@@ -19,7 +20,7 @@ import { logout, useAuth } from "../store/auth";
 import { Button, Logo } from "../ui";
 import { Menu } from "../ui/Menu";
 
-type Section = "projects" | "estimate" | "drawings" | "catalog" | "ai" | "settings";
+type Section = "projects" | "estimate" | "stages" | "drawings" | "catalog" | "ai" | "settings";
 const SECTIONS: {
   id: Section;
   to: string;
@@ -30,7 +31,8 @@ const SECTIONS: {
 }[] = [
   { id: "projects", to: "/dashboard", label: "Проєкти", icon: Folder },
   { id: "estimate", to: "/estimate", label: "Кошторис", icon: ReceiptText },
-  { id: "drawings", to: "/drawings", label: "Креслення", icon: DraftingCompass },
+  { id: "stages", to: "/stages", label: "Етапи ремонту", short: "Етапи", icon: ListChecks },
+  { id: "drawings", to: "/drawings", label: "Креслення", short: "Схеми", icon: DraftingCompass },
   { id: "catalog", to: "/catalog", label: "Каталог", icon: LayoutGrid },
   { id: "ai", to: "/ai", label: "AI-помічник", short: "AI", icon: Sparkles },
 ];
@@ -217,14 +219,14 @@ export default function AppShell({
 
         <nav
           aria-label="Розділи"
-          className="lg:hidden print:hidden shrink-0 grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)]"
+          className="lg:hidden print:hidden shrink-0 grid grid-flow-col auto-cols-fr border-t border-line pb-[env(safe-area-inset-bottom)]"
         >
           {SECTIONS.map(({ id, to, label, short, icon: Icon }) => (
             <Link
               key={id}
               to={to}
               aria-current={id === active ? "page" : undefined}
-              className={`h-14 flex flex-col items-center justify-center gap-0.5 text-[11px] ${
+              className={`h-14 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10.5px] ${
                 id === active ? "font-semibold text-accent-strong" : "text-ink-2"
               }`}
             >
@@ -235,7 +237,7 @@ export default function AppShell({
             up
             className="relative pr-1"
             onError={onError}
-            triggerClass="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-[11px] text-ink-2"
+            triggerClass="w-full h-14 flex flex-col items-center justify-center gap-0.5 text-[10.5px] text-ink-2"
             trigger={
               <>
                 <UserRound size={20} /> Профіль

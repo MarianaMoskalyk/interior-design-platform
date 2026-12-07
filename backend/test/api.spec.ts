@@ -378,6 +378,33 @@ describe('список покупок', () => {
   });
 });
 
+describe('етапи ремонту', () => {
+  it('зберігає дату й виконані етапи окремо від сцени', async () => {
+    const { id, updated_at } = await createProject();
+    const url = `/api/projects/${id}/stages`;
+    const stages = { start: '2026-12-14', done: ['prep', 'electric-rough'] };
+    expect((await http().get(`/api/projects/${id}`)).body.stages).toBeNull();
+    const saved = await http().put(url).send({ ...stages, done: [...stages.done, 'prep'] }).expect(200);
+    expect(saved.body).toEqual(stages);
+    expect((await http().get(`/api/projects/${id}`)).body.updated_at).toBe(updated_at);
+    await http().put(`/api/projects/${id}`).send(validProject()).expect(200);
+    const { body } = await http().get(`/api/projects/${id}`);
+    expect(body.stages).toEqual(stages);
+    const { body: share } = await http().put(`/api/projects/${id}/share`).send({ is_shared: true });
+    const view = await anonymous().get(`/api/shared/${share.share_token}`).expect(200);
+    expect(view.body).not.toHaveProperty('stages');
+    for (const bad of [
+      { start: '14.12.2026' },
+      { start: '2026-13-40' },
+      { done: 'prep' },
+      { done: ['DROP TABLE'] },
+      { done: [], extra: 1 },
+    ])
+      await http().put(url).send(bad).expect(400);
+    await anonymous().put(url).send(stages).expect(401);
+  });
+});
+
 describe('AI-порадник', () => {
   it('каже, чи підключено AI, і не видає ключ', async () => {
     await anonymous().get('/api/ai/status').expect(401);
