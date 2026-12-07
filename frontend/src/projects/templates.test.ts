@@ -13,6 +13,6 @@ it.each(TEMPLATES.map((t) => [t.title, t] as const))(
       findIssues(scene.rooms, scene.objects, scene.openings),
     ).toEqual([]);
     for (const o of scene.objects)
-      expect(objectFits(o, scene.rooms[0])).toBe(true);
+      expect(scene.rooms.some((r) => objectFits(o, r))).toBe(true);
   },
 );

@@ -123,7 +123,9 @@ function Demo() {
               </tr>
             </thead>
             <tbody>
-              {FINISHES.map((s) => {
+              {FINISHES.filter(
+                (s) => s !== "tile" || first.estimate.surfaces.tile.area > 0,
+              ).map((s) => {
                 const e = first.estimate.surfaces[s];
                 const m = findMaterial(first.room.surfaces[s].materialId);
                 return (
