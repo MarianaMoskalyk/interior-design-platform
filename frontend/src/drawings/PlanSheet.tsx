@@ -1,10 +1,11 @@
 import type { Opening, SceneObject } from "../editor/geometry";
 import { roomArea, wallAnchor } from "../editor/geometry";
-import { boundsOf, edgesOf, outline } from "../editor/polygon";
+import { boundsOf, contains, edgesOf, innerPoint, outline } from "../editor/polygon";
 import type { Point } from "../editor/polygon";
 import { num2 } from "../editor/format";
 import { Dimension, OpeningSymbol, Symbol2D } from "../editor/Plan2D";
 import type { Room } from "../store/roomStore";
+import { isElectric } from "../store/catalog";
 import { onElectricPlan } from "./sheets";
 import type { FurnitureRow, OpeningRow } from "./sheets";
 
@@ -151,7 +152,10 @@ export default function PlanSheet({
           stroke={kind === "electric" ? MARK : "#6f7488"}
           strokeWidth={1.2}
         >
-          <Symbol2D o={o} />
+          {/* Розетки й вимикачі крихітні: на аркуші малюємо їх сталого розміру. */}
+          <g transform={kind === "electric" && isElectric(o.itemId) ? `scale(${1.6 * px})` : undefined}>
+            <Symbol2D o={o} />
+          </g>
         </g>
       ))}
       {kind === "furniture" &&
@@ -160,12 +164,15 @@ export default function PlanSheet({
           return mark && <Tag key={o.id} at={o} text={String(mark.mark)} px={px} />;
         })}
       {kind === "electric" &&
-        shown.map((o) => (
+        shown.map((o) => {
+          const at = labelBeside(o, rooms, 26 * px);
+          return (
           <text
             key={o.id}
-            x={o.x}
-            y={o.y + 22 * px}
-            fontSize={9 * px}
+            x={at.x}
+            y={at.y}
+            dominantBaseline="central"
+            fontSize={11 * px}
             fontWeight={600}
             fill={MARK}
             textAnchor="middle"
@@ -175,11 +182,12 @@ export default function PlanSheet({
           >
             {Math.round((o.elevation ?? 0) + o.height / 2)}
           </text>
-        ))}
+          );
+        })}
 
       {/* Назви кімнат */}
       {rooms.map((r) => {
-        const c = labelPoint(r);
+        const c = innerPoint(r.points);
         return (
           <g
             key={r.id}
@@ -204,17 +212,12 @@ export default function PlanSheet({
   );
 }
 
-/** Точка для підпису: центр рамки, а для Г-подібних кімнат — центр мас. */
-function labelPoint(r: Room): Point {
-  let x = 0;
-  let y = 0;
-  let a = 0;
-  r.points.forEach((p, i) => {
-    const q = r.points[(i + 1) % r.points.length];
-    const k = p.x * q.y - q.x * p.y;
-    a += k;
-    x += (p.x + q.x) * k;
-    y += (p.y + q.y) * k;
-  });
-  return a ? { x: x / (3 * a), y: y / (3 * a) } : r.points[0];
+/** Місце для підпису поруч із точкою на стіні: усередині кімнати. */
+function labelBeside(o: SceneObject, rooms: Room[], d: number): Point {
+  const a = (o.rotation * Math.PI) / 180;
+  for (const s of [1, -1]) {
+    const p = { x: o.x - Math.sin(a) * d * s, y: o.y + Math.cos(a) * d * s };
+    if (rooms.some((r) => contains(r.points, p))) return p;
+  }
+  return { x: o.x, y: o.y + d };
 }
