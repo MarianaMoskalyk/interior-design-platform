@@ -240,3 +240,38 @@ describe('дах', () => {
     expect(() => parseProjectInput(p)).toThrow();
   });
 });
+
+describe('підкладка плану', () => {
+  const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+  const withUnderlay = () => {
+    const p: any = validProject();
+    p.scene_data.floors = [{ id: 'f1', name: 'Поверх 1' }];
+    for (const r of p.scene_data.rooms) r.floor = 'f1';
+    for (const o of p.scene_data.objects) o.floor = 'f1';
+    p.scene_data.underlays = [
+      { floor: 'f1', src: JPEG, x: -100, y: -50, width: 1200, height: 800, opacity: 0.5 },
+    ];
+    return p;
+  };
+
+  it('зберігає підкладку', () => {
+    const out = parseProjectInput(withUnderlay());
+    expect(out.scene_data.underlays).toEqual([
+      { floor: 'f1', src: JPEG, x: -100, y: -50, width: 1200, height: 800, opacity: 0.5 },
+    ]);
+  });
+
+  it.each<[string, (p: any) => void]>([
+    ['не зображення', (p) => (p.scene_data.underlays[0].src = 'https://example.com/plan.jpg')],
+    ['PNG замість JPEG', (p) => (p.scene_data.underlays[0].src = 'data:image/png;base64,AAAA')],
+    ['завелика', (p) => (p.scene_data.underlays[0].src = JPEG + 'A'.repeat(1_400_000))],
+    ['чужий поверх', (p) => (p.scene_data.underlays[0].floor = 'f9')],
+    ['дві на поверх', (p) => p.scene_data.underlays.push({ ...p.scene_data.underlays[0] })],
+    ['невидима', (p) => (p.scene_data.underlays[0].opacity = 0)],
+    ['нульова ширина', (p) => (p.scene_data.underlays[0].width = 0)],
+  ])('відхиляє: %s', (_, change) => {
+    const p = withUnderlay();
+    change(p);
+    expect(() => parseProjectInput(p)).toThrow();
+  });
+});

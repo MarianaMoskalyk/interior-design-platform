@@ -145,6 +145,35 @@ function parseRoof(value: unknown) {
   };
 }
 
+/** Межа зображення підкладки, символів data:-адреси (≈1 МБ файлу). */
+const MAX_UNDERLAY = 1_400_000;
+const JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
+
+/** Фото чи PDF плану під кресленням: щонайбільше одне на поверх. */
+function parseUnderlays(value: unknown, floors: { id: string }[] | undefined) {
+  if (value === undefined) return undefined;
+  const raw = list(value, 'Підкладки');
+  const out = raw.map((u) => {
+    const r = record(u, 'Підкладка');
+    const floor = id(r.floor, 'Поверх підкладки');
+    if (!floors?.some((f) => f.id === floor))
+      fail('Підкладка: немає такого поверху');
+    if (typeof r.src !== 'string' || r.src.length > MAX_UNDERLAY || !JPEG.test(r.src))
+      fail('Підкладка: потрібне зображення JPEG до 1 МБ');
+    return {
+      floor,
+      src: r.src,
+      x: number(r.x, 'Підкладка', -100_000, 100_000),
+      y: number(r.y, 'Підкладка', -100_000, 100_000),
+      width: number(r.width, 'Ширина підкладки', 10, 100_000),
+      height: number(r.height, 'Висота підкладки', 10, 100_000),
+      opacity: number(r.opacity, 'Прозорість підкладки', 0.1, 1),
+    };
+  });
+  noRepeats(out.map((u) => u.floor), 'Підкладки поверхів');
+  return out.length ? out : undefined;
+}
+
 /** Поверхи знизу вгору; без списку — один поверх, як у старих проєктах. */
 function parseFloors(value: unknown) {
   if (value === undefined) return undefined;
@@ -299,6 +328,7 @@ export function parseProjectInput(body: unknown) {
     fail('Сцена: інша версія. Оновіть сторінку редактора');
   const floors = parseFloors(scene.floors);
   const roof = parseRoof(scene.roof);
+  const underlays = parseUnderlays(scene.underlays, floors);
   const rooms = parseRooms(scene.rooms, floors);
   const objects = list(scene.objects, 'Об’єкти').map((o) =>
     sceneObject(o, rooms, floors),
@@ -335,6 +365,7 @@ export function parseProjectInput(body: unknown) {
       version: 2 as const,
       ...(floors && { floors }),
       ...(roof && { roof }),
+      ...(underlays && { underlays }),
       rooms,
       objects,
       openings,

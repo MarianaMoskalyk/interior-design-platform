@@ -5,7 +5,7 @@ import { beginAction, endAction } from "../store/history";
 import { archOf, modelOf } from "../store/catalog";
 import { activeRoom, useRoomStore } from "../store/roomStore";
 import type { Room } from "../store/roomStore";
-import { IconButton } from "../ui";
+import { Button, Field, IconButton, Modal } from "../ui";
 import { num2 } from "./format";
 import { allowItemDrop, droppedItem } from "./dnd";
 import { SEVERITY_COLOR, useSeverity } from "./useIssues";
@@ -38,6 +38,50 @@ import {
 } from "./roomEdit";
 import type { Layout } from "./roomEdit";
 import { closesDraft, snapDrawPoint } from "./drawWalls";
+import { calibrate } from "./underlay";
+
+/** Справжня довжина відрізка, який провели по підкладці. */
+function CalibrateDialog({
+  drawn,
+  onApply,
+  onClose,
+}: {
+  drawn: number;
+  onApply: (cm: number) => void;
+  onClose: () => void;
+}) {
+  const [value, setValue] = useState("");
+  const cm = Number(value.replace(",", "."));
+  const valid = cm >= 10 && cm <= 100_000;
+  return (
+    <Modal title="Масштаб підкладки" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid) onApply(cm);
+        }}
+      >
+        <p className="mb-3 text-[13px] text-ink-2">
+          Зараз відрізок має {num2(drawn / 100)} м. Скільки він насправді? Візьміть
+          розмір, підписаний на плані, наприклад довжину стіни.
+        </p>
+        <Field
+          label="Справжня довжина"
+          unit="см"
+          value={value}
+          onChange={setValue}
+          error={value && !valid ? "Від 10 до 100 000 см" : undefined}
+        />
+        <div className="mt-4 flex justify-end gap-2">
+          <Button onClick={onClose}>Скасувати</Button>
+          <Button type="submit" variant="primary" disabled={!valid}>
+            Застосувати
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 /** Кімната, яку малюють: кути, стіни з довжинами й стіна до вказівника. */
 function DraftLayer({ hover, scale }: { hover: Point | null; scale: number }) {
@@ -564,12 +608,25 @@ export default function Plan2D() {
   const [custom, setCustom] = useState<{ key: string; view: View } | null>(null);
   const [measure, setMeasure] = useState<{ a: Point; b: Point } | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
+  const [calib, setCalib] = useState<Point[]>([]);
+  const underlay = useRoomStore((s) =>
+    s.underlays.find((u) => u.floor === s.activeFloorId),
+  );
   const drawing = tool === "draw";
+  const calibrating = tool === "calibrate";
+  const movingUnderlay = tool === "underlay";
+  // Інший інструмент — точки масштабу вже не потрібні.
+  const [calibTool, setCalibTool] = useState(tool);
+  if (calibTool !== tool) {
+    setCalibTool(tool);
+    setCalib([]);
+  }
   // Масштаб підбираємо під план лише на вимогу, щоб він не стрибав під час руху стін.
   const [fitTurn, setFitTurn] = useState(0);
   const drag = useRef<
     | { kind: "pan"; px: number; py: number; view: View; moved: boolean }
     | { kind: "measure" }
+    | { kind: "underlay"; px: number; py: number; x: number; y: number }
     | {
         kind: "element";
         id: string;
@@ -787,7 +844,17 @@ export default function Plan2D() {
       } else if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.5) drawPoint(p);
       return;
     }
+    if (calibrating && e.button === 0) {
+      const p = local(e);
+      setCalib((c) => (c.length >= 2 ? [p] : [...c, p]));
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
+    if (movingUnderlay && underlay && e.button === 0) {
+      beginAction();
+      drag.current = { kind: "underlay", px: e.clientX, py: e.clientY, x: underlay.x, y: underlay.y };
+      return;
+    }
     if (tool === "measure" && e.button === 0) {
       const p = local(e);
       setMeasure({ a: p, b: p });
@@ -800,7 +867,15 @@ export default function Plan2D() {
   const onMove = (e: ReactPointerEvent) => {
     const d = drag.current;
     if (drawing && v && d?.kind !== "pan") setHover(drawAt(e));
+    if (calibrating && v) setHover(local(e));
     if (!d || !v) return;
+    if (d.kind === "underlay") {
+      useRoomStore.getState().patchUnderlay({
+        x: d.x + (e.clientX - d.px) / v.scale,
+        y: d.y + (e.clientY - d.py) / v.scale,
+      });
+      return;
+    }
     if (d.kind === "measure") {
       const b = local(e);
       setMeasure((m) => {
@@ -862,8 +937,8 @@ export default function Plan2D() {
   };
 
   const measuring = tool === "measure";
-  // Поки міряють чи малюють, стіни й меблі не хапаються.
-  const passive = measuring || drawing;
+  // Поки міряють, малюють чи ставлять підкладку, стіни й меблі не хапаються.
+  const passive = measuring || drawing || calibrating || movingUnderlay;
 
   return (
     <div className="absolute inset-0 bg-surface">
@@ -872,7 +947,7 @@ export default function Plan2D() {
         role="img"
         aria-label={`План, кімнат: ${rooms.length}`}
         className="block size-full touch-none select-none"
-        style={{ cursor: passive ? "crosshair" : "grab" }}
+        style={{ cursor: movingUnderlay ? "move" : passive ? "crosshair" : "grab" }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -904,6 +979,31 @@ export default function Plan2D() {
                       fill={`url(#${id})`}
                     />
                   ),
+              )}
+              {underlay && (
+                <image
+                  href={underlay.src}
+                  x={underlay.x}
+                  y={underlay.y}
+                  width={underlay.width}
+                  height={underlay.height}
+                  opacity={underlay.opacity}
+                  preserveAspectRatio="none"
+                  pointerEvents="none"
+                />
+              )}
+              {movingUnderlay && underlay && (
+                <rect
+                  x={underlay.x}
+                  y={underlay.y}
+                  width={underlay.width}
+                  height={underlay.height}
+                  fill="none"
+                  stroke={ACCENT}
+                  strokeWidth={2 / v.scale}
+                  strokeDasharray={`${8 / v.scale} ${5 / v.scale}`}
+                  pointerEvents="none"
+                />
               )}
               <FloorBelow scale={v.scale} />
               <RoomAndObjects
@@ -966,6 +1066,21 @@ export default function Plan2D() {
                 </g>
               )}
               {drawing && <DraftLayer hover={hover} scale={v.scale} />}
+              {calibrating && calib.length > 0 && (
+                <g pointerEvents="none">
+                  <line
+                    x1={calib[0].x}
+                    y1={calib[0].y}
+                    x2={(calib[1] ?? hover ?? calib[0]).x}
+                    y2={(calib[1] ?? hover ?? calib[0]).y}
+                    stroke="#e0457b"
+                    strokeWidth={2 / v.scale}
+                  />
+                  {calib.map((p, i) => (
+                    <circle key={i} cx={p.x} cy={p.y} r={5 / v.scale} fill="#e0457b" stroke="#fff" strokeWidth={1.5 / v.scale} />
+                  ))}
+                </g>
+              )}
               {measuring && measure && (
                 <Dimension
                   x1={measure.a.x}
@@ -1001,12 +1116,29 @@ export default function Plan2D() {
       </svg>
 
       <p className="absolute top-9 right-3 px-2.5 py-1 rounded-lg bg-surface/95 border border-line text-[12px] text-ink-2 pointer-events-none">
-        {drawing
+        {calibrating
+          ? "Клацніть два кінці відомого розміру на підкладці, наприклад краї стіни з підписаною довжиною. Esc — вийти."
+          : movingUnderlay
+          ? "Тягніть мишею, щоб сумістити підкладку з планом. Esc — готово."
+          : drawing
           ? "Клацайте кути по черзі. Замкнути — клік по першому куту або Enter. Backspace — прибрати кут, Esc — скасувати, Shift — без прилипання."
           : measuring
           ? "Проведіть мишею від точки до точки. Shift — рівна лінія."
           : `Площа підлоги ${num2(rooms.reduce((sum, r) => sum + roomArea(r), 0))} м²`}
       </p>
+      {calibrating && underlay && calib.length === 2 && (
+        <CalibrateDialog
+          drawn={Math.hypot(calib[1].x - calib[0].x, calib[1].y - calib[0].y)}
+          onClose={() => setCalib([])}
+          onApply={(cm) => {
+            const s = useRoomStore.getState();
+            beginAction();
+            s.setUnderlay(calibrate(underlay, calib[0], calib[1], cm));
+            endAction();
+            s.setTool("select");
+          }}
+        />
+      )}
       <div className="absolute bottom-20 right-4 p-1.5 flex flex-col gap-1 rounded-panel bg-surface border border-line shadow-lg">
         <IconButton label="Збільшити" onClick={() => zoom(1.25)}>
           <Plus size={18} />

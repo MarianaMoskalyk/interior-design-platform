@@ -35,7 +35,7 @@ export default function Toolbar({ view }: { view: ViewMode }) {
   const toggleSnap = useRoomStore((s) => s.toggleSnap);
   const plan = view === "2d";
   // Інструменти іншого режиму поводяться як звичайний вибір.
-  const planTool = tool === "measure" || tool === "draw";
+  const planTool = tool === "measure" || tool === "draw" || tool === "calibrate" || tool === "underlay";
   const current = plan === planTool || tool === "select" ? tool : "select";
   return (
     <div

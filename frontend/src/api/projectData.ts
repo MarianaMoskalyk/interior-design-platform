@@ -11,6 +11,8 @@ import type { Building, Floor } from "../store/floors";
 import type { Room, Roof, SceneSlice, SurfaceMaterial } from "../store/roomStore";
 import { OVERHANG, PITCH } from "../calc/roof";
 import type { RoofShape } from "../calc/roof";
+import { MAX_SRC, OPACITY } from "../editor/underlay";
+import type { Underlay } from "../editor/underlay";
 
 /** Матеріал покрівлі зберігаємо як матеріал «кімнати» з цим id. */
 export const ROOF_ID = "roof";
@@ -55,6 +57,8 @@ export interface ProjectInput {
     floors?: Floor[];
     /** Без поля — будинок без даху. */
     roof?: RoofShape & { color: string };
+    /** Підкладки планів; без поля — немає жодної. */
+    underlays?: Underlay[];
     rooms: (RoomShape & {
       colors: Record<FinishSurface, string>;
       work?: SavedWork;
@@ -81,6 +85,7 @@ export interface ProjectDto {
 export interface SavedScene extends Building<Room> {
   projectName: string;
   roof: Roof | null;
+  underlays: Underlay[];
 }
 
 /** Стан редактора: поточний поверх окремо від решти. */
@@ -107,6 +112,7 @@ export function toInput(scene: SavedScene | EditorScene): ProjectInput {
       })),
       objects: s.objects,
       openings: s.openings,
+      ...(scene.underlays.length > 0 && { underlays: scene.underlays }),
       ...(scene.roof && {
         roof: {
           kind: scene.roof.kind,
@@ -147,6 +153,40 @@ export function toInput(scene: SavedScene | EditorScene): ProjectInput {
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
+const JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
+
+/** Підкладки; пошкоджену чи з чужого поверху просто пропускаємо. */
+function parseUnderlays(v: unknown, floors: { id: string }[]): Underlay[] {
+  if (!Array.isArray(v)) return [];
+  const out: Underlay[] = [];
+  for (const u of v as unknown[]) {
+    if (
+      !isRecord(u) ||
+      !isText(u.floor) ||
+      !floors.some((f) => f.id === u.floor) ||
+      out.some((x) => x.floor === u.floor) ||
+      !isText(u.src) ||
+      u.src.length > MAX_SRC ||
+      !JPEG.test(u.src) ||
+      !isNumber(u.x, -100_000, 100_000) ||
+      !isNumber(u.y, -100_000, 100_000) ||
+      !isNumber(u.width, 10, 100_000) ||
+      !isNumber(u.height, 10, 100_000) ||
+      !isNumber(u.opacity, OPACITY.min, OPACITY.max)
+    )
+      continue;
+    out.push({
+      floor: u.floor,
+      src: u.src,
+      x: u.x,
+      y: u.y,
+      width: u.width,
+      height: u.height,
+      opacity: u.opacity,
+    });
+  }
+  return out;
+}
 
 /** Дах; undefined — даху немає, null — дані пошкоджено. */
 function parseRoof(v: unknown): Roof | null | undefined {
@@ -366,6 +406,7 @@ export function parseProject(raw: unknown): SavedScene | null {
     objects,
     openings,
     roof: roof ?? null,
+    underlays: parseUnderlays(scene.underlays, floors),
   };
 }
 

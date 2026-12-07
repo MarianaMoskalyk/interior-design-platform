@@ -135,6 +135,13 @@ function Workspace() {
   const openHelp = useCallback(() => setHelpOpen(true), []);
   useShortcuts(setView, openHelp);
   const [roomOpen, setRoomOpen] = useState(false);
+  // Підкладку ставлять лише на 2D-плані: відкриваємо його самі.
+  const tool = useRoomStore((s) => s.tool);
+  const [lastTool, setLastTool] = useState(tool);
+  if (tool !== lastTool) {
+    setLastTool(tool);
+    if (tool === "calibrate" || tool === "underlay") setView("2d");
+  }
 
   return (
     <div className="h-full flex flex-col overflow-x-auto bg-canvas text-ink font-sans">

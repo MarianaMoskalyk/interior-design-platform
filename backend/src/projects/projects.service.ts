@@ -34,6 +34,12 @@ const toDto = (p: Row) => ({
   updated_at: p.updated_at,
 });
 
+/** Без підкладок: для списку й публічного посилання план квартири зайвий. */
+function withoutUnderlays<T extends { scene_data: unknown }>(dto: T): T {
+  const { underlays: _u, ...scene } = dto.scene_data as Record<string, unknown>;
+  return { ...dto, scene_data: scene };
+}
+
 @Injectable()
 export class ProjectsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
@@ -45,7 +51,8 @@ export class ProjectsService {
       orderBy: { updated_at: 'desc' },
       include,
     });
-    return rows.map(toDto);
+    // Підкладки важать по мегабайту, а списку проєктів вони не потрібні.
+    return rows.map((row) => withoutUnderlays(toDto(row)));
   }
 
   // Чужий проєкт для користувача виглядає так само, як неіснуючий.
@@ -158,7 +165,7 @@ export class ProjectsService {
       include,
     });
     if (!row) throw new NotFoundException('Посилання не працює');
-    const { id: _id, description: _description, ...view } = toDto(row);
+    const { id: _id, description: _description, ...view } = withoutUnderlays(toDto(row));
     return view;
   }
 

@@ -22,6 +22,7 @@ import { GROUPS, isOpeningCategory } from "./catalogData";
 import type { CatalogItem, ObjectGroup } from "./catalogData";
 import MaterialsTab from "./MaterialsTab";
 import RoofSection from "./RoofSection";
+import UnderlaySection from "./UnderlaySection";
 import { startItemDrag } from "./dnd";
 import { useThumbnails } from "./thumbnails";
 import { num2 } from "./format";
@@ -132,6 +133,8 @@ function Structures({ onAddRoom }: { onAddRoom: () => void }) {
       <Button className="w-full mt-2" onClick={onAddRoom}>
         <Plus size={16} /> Додати кімнату
       </Button>
+      <SectionTitle>Підкладка плану</SectionTitle>
+      <UnderlaySection />
       <SectionTitle>Дах</SectionTitle>
       <RoofSection />
       <SectionTitle>Двері</SectionTitle>

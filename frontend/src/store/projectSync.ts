@@ -51,6 +51,7 @@ const scene = (): EditorScene => {
     activeFloorId: s.activeFloorId,
     others: s.others,
     roof: s.roof,
+    underlays: s.underlays,
     rooms: s.rooms,
     objects: s.objects,
     openings: s.openings,
@@ -64,6 +65,7 @@ const same = (a: EditorScene, b: EditorScene) =>
   a.activeFloorId === b.activeFloorId &&
   a.others === b.others &&
   a.roof === b.roof &&
+  a.underlays === b.underlays &&
   a.rooms === b.rooms &&
   a.objects === b.objects &&
   a.openings === b.openings;
@@ -144,11 +146,12 @@ export async function saveBeforeLeave(): Promise<boolean> {
   return false;
 }
 
-function show({ projectName, roof, ...building }: SavedScene) {
+function show({ projectName, roof, underlays, ...building }: SavedScene) {
   const next = splitBuilding(building);
   useRoomStore.setState({
     projectName,
     roof,
+    underlays,
     showRoof: false,
     ...next,
     selectedId: null,
@@ -221,6 +224,7 @@ export function openLocal() {
     projectName: initial.projectName,
     floors: initial.floors,
     roof: initial.roof,
+    underlays: [],
     rooms: initial.rooms,
     objects: initial.objects,
     openings: initial.openings,

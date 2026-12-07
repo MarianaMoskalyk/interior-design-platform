@@ -132,6 +132,12 @@ export function useShortcuts(
           return;
         }
       }
+      // Масштаб і рух підкладки — Esc повертає звичайний вибір.
+      if ((s.tool === "calibrate" || s.tool === "underlay") && e.code === "Escape") {
+        done();
+        s.setTool("select");
+        return;
+      }
       switch (e.code) {
         case "Delete":
         case "Backspace":

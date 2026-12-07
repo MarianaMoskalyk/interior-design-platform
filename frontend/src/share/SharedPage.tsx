@@ -78,7 +78,7 @@ function View() {
   const { rooms } = building;
   const notice = useRoomStore((s) => s.notice);
   const estimate = useMemo(
-    () => buildEstimate({ projectName, roof, ...building }),
+    () => buildEstimate({ projectName, roof, underlays: [], ...building }),
     [projectName, roof, building],
   );
   return (

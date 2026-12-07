@@ -9,7 +9,7 @@ describe("дані проєкту", () => {
   it("сцена не змінюється після збереження й відкриття", () => {
     const s = useRoomStore.getState();
     const back = parseProject(json(toInput(s)));
-    expect(back).toEqual({ projectName: s.projectName, roof: s.roof, ...mergeFloors(s) });
+    expect(back).toEqual({ projectName: s.projectName, roof: s.roof, underlays: s.underlays, ...mergeFloors(s) });
   });
 
   it("зберігає кілька поверхів, старі проєкти відкриває як один поверх", () => {
@@ -22,7 +22,7 @@ describe("дані проєкту", () => {
     const back = parseProject(json(toInput(s)))!;
     expect(back.floors).toEqual(s.floors);
     expect(back.rooms).toHaveLength(before * 2);
-    expect(back).toEqual({ projectName: s.projectName, roof: s.roof, ...mergeFloors(s) });
+    expect(back).toEqual({ projectName: s.projectName, roof: s.roof, underlays: s.underlays, ...mergeFloors(s) });
     // Невідомий поверх — дані пошкоджено.
     const broken = json(toInput(s));
     broken.scene_data.rooms[0].floor = "nope";

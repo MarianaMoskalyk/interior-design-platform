@@ -32,12 +32,14 @@ import type { FloorSlice } from "./floors";
 import type { Renovation, Surface, SurfaceWork } from "../calc/estimate";
 import { OVERHANG, PITCH } from "../calc/roof";
 import type { RoofShape } from "../calc/roof";
+import type { Underlay } from "../editor/underlay";
 import { OBJECTS, OPENINGS, isOpeningCategory } from "../editor/catalogData";
 import { catalog, isCeilingItem, isCurtains, isWallItem } from "./catalog";
 import type { CatalogItem } from "../editor/catalogData";
 
 export type { Opening, SceneObject };
-export type Tool = "select" | "move" | "rotate" | "measure" | "draw";
+/** calibrate — дві точки для масштабу підкладки, underlay — рух підкладки. */
+export type Tool = "select" | "move" | "rotate" | "measure" | "draw" | "calibrate" | "underlay";
 
 export type LeftTab = "structures" | "objects" | "materials";
 
@@ -76,6 +78,8 @@ export interface RoomPart {
 export interface SceneSlice extends FloorSlice<Room> {
   /** Дах над верхнім поверхом; null — без даху. */
   roof: Roof | null;
+  /** Підкладки планів, щонайбільше одна на поверх. */
+  underlays: Underlay[];
 }
 
 /** Дах і його покрівля. */
@@ -129,6 +133,9 @@ export interface RoomStore extends SceneSlice {
   setRoofMaterial: (materialId: string | null) => void;
   setRoofColor: (color: string) => void;
   setRoofPrice: (price: number | null) => void;
+  /** Підкладка поточного поверху: нова, змінена чи null — прибрати. */
+  setUnderlay: (u: Underlay | null) => void;
+  patchUnderlay: (patch: Partial<Omit<Underlay, "floor" | "src">>) => void;
   /** Показувати дах у 3D. */
   showRoof: boolean;
   toggleRoof: () => void;
@@ -375,6 +382,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   activeFloorId: FIRST_FLOOR.id,
   others: {},
   roof: null,
+  underlays: [],
   showRoof: false,
   draft: [],
   rooms: [START_ROOM],
@@ -560,7 +568,11 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     if (id === activeFloorId) setActiveFloor(floors[at === 0 ? 1 : at - 1].id);
     set((s) => {
       const { [id]: _gone, ...others } = s.others;
-      return { floors: s.floors.filter((f) => f.id !== id), others };
+      return {
+        floors: s.floors.filter((f) => f.id !== id),
+        others,
+        underlays: s.underlays.filter((u) => u.floor !== id),
+      };
     });
   },
 
@@ -592,6 +604,21 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
 
   setRoofPrice: (customPrice) =>
     set((s) => (s.roof ? { roof: { ...s.roof, customPrice } } : {})),
+
+  setUnderlay: (u) =>
+    set((s) => ({
+      underlays: [
+        ...s.underlays.filter((x) => x.floor !== s.activeFloorId),
+        ...(u ? [{ ...u, floor: s.activeFloorId }] : []),
+      ],
+    })),
+
+  patchUnderlay: (patch) =>
+    set((s) => ({
+      underlays: s.underlays.map((u) =>
+        u.floor === s.activeFloorId ? { ...u, ...patch } : u,
+      ),
+    })),
 
   toggleRoof: () => set((s) => ({ showRoof: !s.showRoof })),
 
