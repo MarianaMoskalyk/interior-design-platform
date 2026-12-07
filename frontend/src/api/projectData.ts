@@ -3,9 +3,9 @@ import type { Opening, RoomShape, SceneObject } from "../editor/geometry";
 import { roomsProblem } from "../editor/polygon";
 import type { Point } from "../editor/polygon";
 import { ROOM_MAX, ROOM_MIN } from "../editor/roomValidation";
-import { DEFAULT_COATS, FINISHES, MAX_COATS, SURFACES, isPrep } from "../calc/estimate";
+import { DEFAULT_COATS, FINISHES, MAX_COATS, SURFACES, TILE_BAND, isPrep } from "../calc/estimate";
 import { catalog } from "../store/catalog";
-import type { FinishSurface, Surface } from "../calc/estimate";
+import type { Band, FinishSurface, Surface } from "../calc/estimate";
 import { FIRST_FLOOR, MAX_FLOORS, contentOf, mergeFloors } from "../store/floors";
 import type { Building, Floor } from "../store/floors";
 import type { Room, Roof, SceneSlice, SurfaceMaterial } from "../store/roomStore";
@@ -21,23 +21,25 @@ export const ROOF_ID = "roof";
 const NO_COLOR = "#eeeae3";
 /** Колір плінтуса з'явився пізніше, у старих проєктах його немає. */
 const BASEBOARD_COLOR = "#ffffff";
+const TILE_COLOR = "#eef1f2";
 
 /** Обсяг робіт у сцені; поля зі звичайними значеннями не пишемо. */
 export interface SavedWork {
   renovation?: "new";
   surfaces?: Partial<
-    Record<Surface, { coats?: number; walls?: number[]; area?: number }>
+    Record<Surface, { coats?: number; walls?: number[]; area?: number; band?: Band }>
   >;
 }
 
 function workOf(room: Room): SavedWork | undefined {
   const surfaces: NonNullable<SavedWork["surfaces"]> = {};
   for (const s of SURFACES) {
-    const { coats, walls, area } = room.surfaces[s];
+    const { coats, walls, area, band } = room.surfaces[s];
     const w = {
       ...(coats !== DEFAULT_COATS[s] && { coats }),
       ...(walls !== null && { walls }),
       ...(area !== null && { area }),
+      ...(band && (band.from !== TILE_BAND.from || band.to !== TILE_BAND.to) && { band }),
     };
     if (Object.keys(w).length) surfaces[s] = w;
   }
@@ -60,7 +62,8 @@ export interface ProjectInput {
     /** Підкладки планів; без поля — немає жодної. */
     underlays?: Underlay[];
     rooms: (RoomShape & {
-      colors: Record<FinishSurface, string>;
+      /** Колір плитки на стінах додано пізніше, тому він необов'язковий. */
+      colors: Record<Exclude<FinishSurface, "tile">, string> & { tile?: string };
       work?: SavedWork;
     })[];
     objects: SceneObject[];
@@ -108,6 +111,7 @@ export function toInput(scene: SavedScene | EditorScene): ProjectInput {
           wall: surfaces.wall.color,
           ceiling: surfaces.ceiling.color,
           baseboard: surfaces.baseboard.color,
+          tile: surfaces.tile.color,
         },
       })),
       objects: s.objects,
@@ -270,6 +274,8 @@ function parseRoom(v: unknown): Room | null {
     const color =
       surface === "baseboard"
         ? (v.colors.baseboard ?? BASEBOARD_COLOR)
+        : surface === "tile"
+          ? (v.colors.tile ?? TILE_COLOR)
         : FINISHES.includes(surface as FinishSurface)
           ? v.colors[surface]
           : NO_COLOR; // у підготовки кольору немає: колір візьмемо з матеріалу
@@ -279,6 +285,12 @@ function parseRoom(v: unknown): Room | null {
     const coats = w.coats ?? DEFAULT_COATS[surface];
     const walls = w.walls ?? null;
     const area = w.area ?? null;
+    const band = w.band;
+    if (
+      band !== undefined &&
+      !(isRecord(band) && isNumber(band.from, 0, 2000) && isNumber(band.to, 0, 2000) && band.to > band.from)
+    )
+      return null;
     if (
       !isNumber(coats, 1, MAX_COATS) ||
       !Number.isInteger(coats) ||
@@ -293,6 +305,7 @@ function parseRoom(v: unknown): Room | null {
       coats,
       walls: walls as number[] | null,
       area,
+      ...(band && { band: { from: band.from as number, to: band.to as number } }),
     };
   }
   if (v.floor !== undefined && !isText(v.floor)) return null;

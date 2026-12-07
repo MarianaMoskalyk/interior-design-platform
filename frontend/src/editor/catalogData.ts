@@ -6,6 +6,8 @@ export type CatalogCategory = "furniture" | "door" | "window" | "decor" | "openi
 export type SurfaceType =
   | "floor"
   | "wall"
+  /** Плитка на частині стін: фартух, стіни ванної до певної висоти. */
+  | "tile"
   | "ceiling"
   | "baseboard"
   | "primer"
@@ -25,6 +27,8 @@ export type ObjectGroup =
   | "tables"
   | "beds"
   | "storage"
+  | "kitchen"
+  | "bath"
   | "decor"
   | "electric";
 
@@ -35,6 +39,8 @@ export const GROUPS: { value: ObjectGroup | "all"; label: string }[] = [
   { value: "tables", label: "Столи" },
   { value: "beds", label: "Ліжка" },
   { value: "storage", label: "Шафи" },
+  { value: "kitchen", label: "Кухня" },
+  { value: "bath", label: "Ванна" },
   { value: "decor", label: "Декор" },
   { value: "electric", label: "Електрика" },
 ];
@@ -93,7 +99,7 @@ export const OBJECTS: CatalogItem[] = [
   object("dresser", "Комод", "storage", 100, 45, 85),
   object("dining-table", "Обідній стіл", "tables", 140, 80, 75),
   object("chair", "Стілець", "chairs", 45, 50, 90),
-  object("kitchen", "Кухонний гарнітур", "storage", 240, 60, 90),
+  object("kitchen", "Кухонний гарнітур", "kitchen", 240, 60, 90),
   object("bar-stool", "Барний стілець", "chairs", 40, 40, 105),
   object("bookshelf", "Книжкова полиця", "storage", 80, 30, 180),
   object("floor-lamp", "Торшер", "decor", 40, 40, 160),
@@ -103,6 +109,17 @@ export const OBJECTS: CatalogItem[] = [
   object("rug", "Килим", "decor", 200, 140, 2),
   object("painting", "Картина", "decor", 90, 4, 60),
   object("curtains", "Штори", "decor", 200, 15, 250),
+  object("kitchen-base", "Тумба кухонна", "kitchen", 60, 60, 85),
+  object("kitchen-wall", "Шафа навісна", "kitchen", 60, 35, 70),
+  object("kitchen-sink", "Мийка з тумбою", "kitchen", 80, 60, 85),
+  object("stove", "Плита", "kitchen", 60, 60, 85),
+  object("fridge", "Холодильник", "kitchen", 60, 65, 185),
+  object("bathtub", "Ванна", "bath", 170, 75, 55),
+  object("shower", "Душова кабіна", "bath", 90, 90, 210),
+  object("toilet", "Унітаз", "bath", 38, 65, 75),
+  object("washbasin", "Умивальник з тумбою", "bath", 60, 45, 85),
+  object("washer", "Пральна машина", "bath", 60, 55, 85),
+  object("boiler", "Бойлер", "bath", 45, 45, 80),
   object("socket", "Розетка", "electric", 8, 4, 8),
   object("socket-double", "Розетка подвійна", "electric", 15, 4, 8),
   object("switch", "Вимикач", "electric", 8, 4, 8),
@@ -149,6 +166,9 @@ export const MATERIALS: Material[] = [
   material("wall-paint", "Фарба для стін", "wall", "liter", 10, 310, "plain", ["#f1ece2", "#ffffff", "#cfd8d2", "#d5cfe8", "#e9d3c4"]),
   material("wallpaper", "Шпалери флізелінові", "wall", "roll", 5.3, 620, "wallpaper", ["#d8cfe6", "#e6dccb", "#c8d6d0"]),
   material("wall-tile", "Плитка керамічна", "wall", "m2", 1, 540, "tile", ["#e4eaec", "#c3d3d6", "#e9dfd2"]),
+  material("tile-wall", "Плитка настінна 20×30", "tile", "m2", 1, 480, "tile", ["#eef1f2", "#d9e4e8", "#efe6da"]),
+  material("tile-metro", "Плитка «кабанчик» 10×20", "tile", "m2", 1, 620, "tile", ["#f7f7f5", "#cfd9d4", "#2f3a45"]),
+  material("tile-mosaic", "Мозаїка скляна", "tile", "m2", 1, 1150, "tile", ["#7fb0c2", "#d6c8b4", "#9aa5a0"]),
   material("ceiling-paint", "Фарба для стелі", "ceiling", "liter", 10, 285, "plain", ["#fafafa", "#f3efe6"]),
   material("ceiling-panel", "Стельові плити", "ceiling", "pack", 2, 260, "tile", ["#f0f0f0", "#e5e2db"]),
   material("baseboard-mdf", "Плінтус МДФ", "baseboard", "piece", 2.5, 185, "plain", ["#ffffff", "#e9e4da", "#8a6a4c"]),
@@ -174,6 +194,7 @@ export const UNIT_LABELS: Record<MaterialUnit, string> = {
 export const SURFACE_LABELS: Record<SurfaceType, string> = {
   floor: "Підлога",
   wall: "Стіни",
+  tile: "Плитка на стінах",
   ceiling: "Стеля",
   baseboard: "Плінтус",
   primer: "Ґрунтовка",
@@ -185,6 +206,7 @@ export const SURFACE_LABELS: Record<SurfaceType, string> = {
 export const MEASURE_LABELS: Record<SurfaceType, string> = {
   floor: "м²",
   wall: "м²",
+  tile: "м²",
   ceiling: "м²",
   baseboard: "м",
   primer: "м²",

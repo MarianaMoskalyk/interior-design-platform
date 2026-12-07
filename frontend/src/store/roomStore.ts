@@ -332,6 +332,7 @@ const makeSurfaces = (
 ): Record<Surface, SurfaceMaterial> => ({
   floor: makeSurface("floor", floor),
   wall: makeSurface("wall", wall),
+  tile: makeSurface("tile"),
   ceiling: makeSurface("ceiling", ceiling),
   baseboard: makeSurface("baseboard", baseboard),
   primer: makeSurface("primer"),

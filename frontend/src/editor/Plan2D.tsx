@@ -234,6 +234,60 @@ export const Symbol2D = memo(function Symbol2D({ o }: { o: SceneObject }) {
           <line x1={-w / 2} x2={w / 2} y1={-d / 2 + d * 0.15} y2={-d / 2 + d * 0.15} {...base} />
         </>
       );
+    case "bathtub":
+      return (
+        <>
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={3} {...base} />
+          <rect x={-w / 2 + 6} y={-d / 2 + 6} width={w - 12} height={d - 12} rx={Math.min(18, d / 3)} {...base} />
+          <circle cx={-w / 2 + 14} cy={0} r={2.5} {...base} />
+        </>
+      );
+    case "shower":
+      return (
+        <>
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={2} {...base} />
+          <line x1={-w / 2} y1={-d / 2} x2={w / 2} y2={d / 2} {...base} />
+          <line x1={-w / 2} y1={d / 2} x2={w / 2} y2={-d / 2} {...base} />
+        </>
+      );
+    case "toilet":
+      return (
+        <>
+          <rect x={-w / 2} y={-d / 2} width={w} height={d * 0.25} rx={2} {...base} />
+          <ellipse cx={0} cy={d * 0.15} rx={w * 0.4} ry={d * 0.33} {...base} />
+        </>
+      );
+    case "kitchen-sink":
+    case "washbasin":
+      return (
+        <>
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={2} {...base} />
+          <rect x={-w * 0.3} y={-d * 0.22} width={w * 0.6} height={d * 0.55} rx={6} {...base} />
+          <circle cx={0} cy={-d * 0.35} r={2} {...base} />
+        </>
+      );
+    case "stove":
+      return (
+        <>
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={2} {...base} />
+          {[-1, 1].flatMap((sx) =>
+            [-1, 1].map((sy) => (
+              <circle key={`${sx}${sy}`} cx={sx * w * 0.22} cy={sy * d * 0.22} r={w * 0.13} {...base} />
+            )),
+          )}
+        </>
+      );
+    case "washer":
+      return (
+        <>
+          <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={2} {...base} />
+          <line x1={-w / 2} x2={w / 2} y1={d / 2 - 4} y2={d / 2 - 4} {...base} />
+        </>
+      );
+    case "boiler":
+      return <circle r={Math.min(w, d) / 2} {...base} />;
+    case "kitchen-wall":
+      return <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={1} strokeDasharray="5 3" {...base} />;
     case "rug":
       return (
         <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={2} strokeDasharray="4 3" {...base} />

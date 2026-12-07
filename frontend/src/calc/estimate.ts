@@ -6,10 +6,11 @@ import type { Point } from "../editor/polygon";
 export const RESERVE = 0.1; // технологічний запас 10 %
 
 /** Оздоблення видно в 3D; ґрунтовка й шпаклівка — підготовка під нього. */
-export type FinishSurface = "floor" | "wall" | "ceiling" | "baseboard";
+/** tile — плитка на частині стін: фартух на кухні, стіни у ванній. */
+export type FinishSurface = "floor" | "wall" | "tile" | "ceiling" | "baseboard";
 export type PrepSurface = "primer" | "putty";
 export type Surface = FinishSurface | PrepSurface;
-export const FINISHES: FinishSurface[] = ["wall", "ceiling", "floor", "baseboard"];
+export const FINISHES: FinishSurface[] = ["wall", "tile", "ceiling", "floor", "baseboard"];
 export const PREPS: PrepSurface[] = ["primer", "putty"];
 export const SURFACES: Surface[] = [...PREPS, ...FINISHES];
 export const isPrep = (s: Surface): s is PrepSurface =>
@@ -28,7 +29,18 @@ export interface SurfaceWork {
   coats: number;
   walls: number[] | null;
   area: number | null;
+  /** Смуга по висоті від підлоги, см; лише для плитки на стінах. */
+  band?: Band;
 }
+
+/** Від якої до якої висоти над підлогою кладуть плитку, см. */
+export interface Band {
+  from: number;
+  to: number;
+}
+
+/** Типова смуга плитки: від підлоги до 1,5 м. */
+export const TILE_BAND: Band = { from: 0, to: 150 };
 
 export const FULL_WORK: SurfaceWork = { coats: 1, walls: null, area: null };
 
@@ -36,6 +48,7 @@ export const FULL_WORK: SurfaceWork = { coats: 1, walls: null, area: null };
 export const DEFAULT_COATS: Record<Surface, number> = {
   floor: 1,
   wall: 1,
+  tile: 1,
   ceiling: 1,
   baseboard: 1,
   primer: 2,
@@ -158,6 +171,39 @@ export function chosenWallsArea(
   return Math.max(0, clean(gross - holes));
 }
 
+/**
+ * Площа смуги на стінах, м²: довжина стін × висота смуги мінус та частина
+ * прорізів, що потрапляє в смугу. walls null — усі стіни.
+ */
+export function bandArea(
+  room: RoomSize,
+  openings: OpeningSize[],
+  walls: number[] | null,
+  band: Band,
+) {
+  assertPositive("Висота", room.height);
+  const n = room.points.length;
+  const top = Math.min(band.to, room.height * 100);
+  const bottom = Math.max(0, band.from);
+  if (top <= bottom) return 0;
+  const chosen = walls === null
+    ? room.points.map((_, i) => i)
+    : [...new Set(walls)].filter((w) => w >= 0 && w < n);
+  const gross = chosen.reduce((sum, w) => {
+    const a = room.points[w];
+    const b = room.points[(w + 1) % n];
+    return sum + Math.hypot(b.x - a.x, b.y - a.y) * (top - bottom);
+  }, 0);
+  const holes = openings
+    .filter((o) => walls === null || (o.edge !== undefined && chosen.includes(o.edge)))
+    .reduce((sum, o) => {
+      const sill = o.sill ?? 0;
+      const overlap = Math.min(top, sill + o.height) - Math.max(bottom, sill);
+      return sum + o.width * Math.max(0, overlap);
+    }, 0);
+  return Math.max(0, clean((gross - holes) / 10_000));
+}
+
 /** Площа одного шару з урахуванням вибраної ділянки. */
 function workArea(full: number, work: SurfaceWork, walls?: () => number) {
   if (work.area !== null) {
@@ -224,6 +270,34 @@ export function estimateRoom(
   const wall = workArea(wallsArea(room, openings), of("wall"), () =>
     chosenWallsArea(room, openings, of("wall").walls ?? []),
   );
+  // Плитку рахуємо, лише коли її вибрали; фарби тоді треба менше.
+  const tileWork = of("tile");
+  const band = tileWork.band ?? TILE_BAND;
+  const tile = materials.tile
+    ? workArea(bandArea(room, openings, null, band), tileWork, () =>
+        bandArea(room, openings, tileWork.walls, band),
+      )
+    : 0;
+  const wallWork = of("wall");
+  const painted =
+    tile && wallWork.area === null && tileWork.area === null
+      ? clean(
+          Math.max(
+            0,
+            wall -
+              bandArea(
+                room,
+                openings,
+                wallWork.walls === null
+                  ? tileWork.walls
+                  : (tileWork.walls ?? room.points.map((_, i) => i)).filter((w) =>
+                      wallWork.walls!.includes(w),
+                    ),
+                band,
+              ),
+          ),
+        )
+      : wall;
   const ceiling = workArea(floor, of("ceiling"));
   const surface = (s: Surface, area: number) =>
     estimateSurface(area, materials[s] ?? null, of(s).coats);
@@ -237,7 +311,8 @@ export function estimateRoom(
     putty: prep("putty"),
     floor: surface("floor", workArea(floor, of("floor"))),
     ceiling: surface("ceiling", ceiling),
-    wall: surface("wall", wall),
+    wall: surface("wall", painted),
+    tile: tile ? surface("tile", tile) : skipped(tileWork.coats),
     baseboard: estimateSurface(
       baseboardLength(room, openings),
       materials.baseboard ?? null,

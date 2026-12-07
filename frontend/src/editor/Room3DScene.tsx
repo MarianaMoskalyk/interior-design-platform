@@ -11,7 +11,7 @@ import {
   ChevronUp,
   House,
 } from "lucide-react";
-import { BASEBOARD_CM } from "../calc/estimate";
+import { BASEBOARD_CM, TILE_BAND } from "../calc/estimate";
 import { isOpeningCategory } from "./catalogData";
 import { archOf, isWallItem } from "../store/catalog";
 import type { Surface } from "../calc/estimate";
@@ -380,6 +380,83 @@ function Baseboard({
   });
 }
 
+const TILE_D = 0.008; // товщина плитки з клеєм, м
+
+/** Прямокутники плитки на стіні: [від, до] уздовж стіни й [низ, верх] по висоті, см. */
+function tilePieces(
+  length: number,
+  holes: { from: number; to: number; bottom: number; top: number }[],
+  band: { from: number; to: number },
+) {
+  const rects: [number, number, number, number][] = [];
+  const add = (a: number, b: number, lo: number, hi: number) => {
+    if (b - a > 1 && hi - lo > 1) rects.push([a, b, lo, hi]);
+  };
+  let from = 0;
+  for (const h of [...holes].sort((p, q) => p.from - q.from)) {
+    const a = Math.max(from, h.from);
+    add(from, a, band.from, band.to);
+    const b = Math.min(length, h.to);
+    add(a, b, band.from, Math.min(band.to, h.bottom));
+    add(a, b, Math.max(band.from, h.top), band.to);
+    from = Math.max(from, b);
+  }
+  add(from, length, band.from, band.to);
+  return rects;
+}
+
+/** Плитка смугою по висоті на вибраних стінах. */
+function TileBand({
+  room,
+  edge,
+  openings,
+  rooms,
+}: {
+  room: Room;
+  edge: number;
+  openings: Opening[];
+  rooms: Room[];
+}) {
+  const work = room.surfaces.tile;
+  const on =
+    !!work.materialId && (work.walls === null || work.walls.includes(edge));
+  const pieces = useMemo(() => {
+    if (!on) return [];
+    const top = room.height * 100;
+    const band = work.band ?? TILE_BAND;
+    const holes = holesIn(room, edge, openings, rooms).map((h) => ({
+      from: h.from,
+      to: h.to,
+      bottom: h.opening.sill,
+      top: h.opening.sill + h.opening.height,
+    }));
+    return tilePieces(edgeOf(room.points, edge).length, holes, {
+      from: Math.min(band.from, top),
+      to: Math.min(band.to, top),
+    });
+  }, [on, room, edge, openings, rooms, work.band]);
+  if (!pieces.length) return null;
+  const e = edgeOf(room.points, edge);
+  const yaw = rotationToYaw((Math.atan2(e.ty, e.tx) * 180) / Math.PI);
+  return pieces.map(([a, b, lo, hi]) => {
+    const mid = (a + b) / 2;
+    const [x, z] = toWorld(e.a.x + e.tx * mid, e.a.y + e.ty * mid);
+    return (
+      <group key={`${a}:${lo}`} position={[x, (lo + hi) / 200, z]} rotation={[0, yaw, 0]}>
+        <mesh
+          position={[0, 0, TILE_D / 2]}
+          receiveShadow
+          raycast={raycastIfVisible}
+          onClick={surfaceClick(room.id, "tile", edge)}
+        >
+          <boxGeometry args={[(b - a) / 100, (hi - lo) / 100, TILE_D]} />
+          <SurfaceMaterialView room={room} surface="tile" />
+        </mesh>
+      </group>
+    );
+  });
+}
+
 function WallItem({
   room,
   edge,
@@ -430,6 +507,7 @@ function WallItem({
         <SurfaceMaterialView room={room} surface="wall" chosen={chosen} />
       </mesh>
       <Baseboard room={room} edge={edge} openings={openings} rooms={rooms} />
+      <TileBand room={room} edge={edge} openings={openings} rooms={rooms} />
       {openings
         .filter((o) => o.roomId === room.id && o.edge === edge)
         .map((o) => (

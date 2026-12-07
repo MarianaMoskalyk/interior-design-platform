@@ -8,6 +8,8 @@ import {
   Grid2x2,
   LampFloor,
   PlugZap,
+  CookingPot,
+  Bath,
   Plus,
   Search,
   Sofa,
@@ -35,6 +37,8 @@ const GROUP_ICONS = {
   tables: Table2,
   beds: BedDouble,
   storage: Warehouse,
+  kitchen: CookingPot,
+  bath: Bath,
   decor: LampFloor,
   electric: PlugZap,
 };

@@ -11,6 +11,7 @@ export const SYSTEM = `Ти — порадник з дизайну інтер'є
 const SURFACE = {
   floor: 'підлога',
   wall: 'стіни',
+  tile: 'плитка на стінах',
   ceiling: 'стеля',
   baseboard: 'плінтус',
   primer: 'ґрунтовка',

@@ -12,7 +12,7 @@ import type { Point } from './room-geometry.js';
 
 // Перевірка проєкту перед записом у базу. Зайві поля відкидаємо.
 /** Поверхні з кольором у 3D. */
-export const SURFACES = ['floor', 'wall', 'ceiling', 'baseboard'] as const;
+export const SURFACES = ['floor', 'wall', 'tile', 'ceiling', 'baseboard'] as const;
 export type Surface = (typeof SURFACES)[number];
 /** Поверхні, яким призначають матеріал: ще й підготовка під оздоблення. */
 const ROOM_SURFACES = [...SURFACES, 'primer', 'putty'] as const;
@@ -80,7 +80,8 @@ function parseColors(value: unknown) {
   for (const s of SURFACES) {
     const c = raw[s];
     // Колір плінтуса з'явився пізніше: у старих проєктах його немає.
-    if (s === 'baseboard' && c === undefined) continue;
+    // Кольори плінтуса й плитки з'явилися пізніше: у старих проєктах їх немає.
+    if ((s === 'baseboard' || s === 'tile') && c === undefined) continue;
     if (typeof c !== 'string' || !/^#[0-9a-f]{6}$/i.test(c))
       fail('Колір: формат #rrggbb');
     colors[s] = c;
@@ -95,7 +96,7 @@ function parseWork(value: unknown, edges: number) {
   const work: {
     renovation?: 'new';
     surfaces?: Partial<
-      Record<string, { coats?: number; walls?: number[]; area?: number }>
+      Record<string, { coats?: number; walls?: number[]; area?: number; band?: { from: number; to: number } }>
     >;
   } = {};
   if (w.renovation !== undefined)
@@ -106,13 +107,14 @@ function parseWork(value: unknown, edges: number) {
     for (const [key, v] of Object.entries(raw)) {
       const s = oneOf(key, 'Поверхня', ROOM_SURFACES);
       const item = record(v, 'Обсяг робіт');
-      const out: { coats?: number; walls?: number[]; area?: number } = {};
+      const out: NonNullable<typeof work.surfaces>[string] = {};
       if (item.coats !== undefined) {
         out.coats = number(item.coats, 'Кількість шарів', 1, MAX_COATS);
         if (!Number.isInteger(out.coats)) fail('Кількість шарів: ціле число');
       }
       if (item.walls !== undefined) {
-        if (s !== 'wall') fail('Окремі стіни можна вибрати лише для стін');
+        if (s !== 'wall' && s !== 'tile')
+          fail('Окремі стіни можна вибрати лише для стін');
         const walls = list(item.walls, 'Вибрані стіни').map((e) =>
           number(e, 'Номер стіни', 0, edges - 1),
         );
@@ -122,6 +124,15 @@ function parseWork(value: unknown, edges: number) {
       }
       if (item.area !== undefined)
         out.area = number(item.area, 'Площа ділянки', 0.01, 100_000);
+      if (item.band !== undefined) {
+        // Смуга плитки по висоті: фартух, стіни ванної.
+        if (s !== 'tile') fail('Смуга по висоті — лише для плитки на стінах');
+        const band = record(item.band, 'Смуга плитки');
+        const from = number(band.from, 'Плитка від', 0, 2000);
+        const to = number(band.to, 'Плитка до', 0, 2000);
+        if (to <= from) fail('Смуга плитки: верх має бути вище низу');
+        out.band = { from, to };
+      }
       surfaces[s] = out;
     }
     work.surfaces = surfaces;

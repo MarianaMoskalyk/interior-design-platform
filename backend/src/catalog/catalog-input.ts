@@ -5,6 +5,7 @@ const CATEGORIES = ['furniture', 'door', 'window', 'decor', 'opening'] as const;
 const SURFACES = [
   'floor',
   'wall',
+  'tile',
   'ceiling',
   'baseboard',
   'primer',

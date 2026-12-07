@@ -33,6 +33,7 @@ const MATERIAL_FILTERS: { value: MaterialFilter; label: string }[] = [
   { value: "all", label: "Усі" },
   { value: "floor", label: SURFACE_LABELS.floor },
   { value: "wall", label: SURFACE_LABELS.wall },
+  { value: "tile", label: SURFACE_LABELS.tile },
   { value: "ceiling", label: SURFACE_LABELS.ceiling },
   { value: "baseboard", label: SURFACE_LABELS.baseboard },
 ];

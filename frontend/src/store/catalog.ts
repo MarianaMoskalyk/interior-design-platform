@@ -60,13 +60,29 @@ export function modelOf(itemId: string): string {
 }
 
 /** Моделі, які висять на стіні, а не стоять на підлозі. */
-const WALL_MODELS = new Set(["painting", "curtains", "wall-lamp", "socket", "socket-double", "switch"]);
+const WALL_MODELS = new Set([
+  "painting",
+  "curtains",
+  "wall-lamp",
+  "socket",
+  "socket-double",
+  "switch",
+  "kitchen-wall",
+  "boiler",
+]);
 export const isWallItem = (itemId: string) => WALL_MODELS.has(modelOf(itemId));
-/** Висота центру від підлоги для електроточок, см: так їх ставлять зазвичай. */
-const MOUNT_CENTER: Record<string, number> = { socket: 30, "socket-double": 30, switch: 90 };
+/** Висота центру від підлоги, см: так ці речі вішають зазвичай. */
+const MOUNT_CENTER: Record<string, number> = {
+  socket: 30,
+  "socket-double": 30,
+  switch: 90,
+  "kitchen-wall": 180, // низ шафи на 145 см, над фартухом
+  boiler: 165,
+};
 export const mountCenterOf = (itemId: string): number | undefined => MOUNT_CENTER[modelOf(itemId)];
+const ELECTRIC = new Set(["socket", "socket-double", "switch"]);
 /** Розетка чи вимикач: їх показує план електрики. */
-export const isElectric = (itemId: string) => modelOf(itemId) in MOUNT_CENTER;
+export const isElectric = (itemId: string) => ELECTRIC.has(modelOf(itemId));
 export const isCurtains = (itemId: string) => modelOf(itemId) === "curtains";
 /** Висить під стелею: висоту від підлоги задає сама кімната. */
 export const isCeilingItem = (itemId: string) => modelOf(itemId) === "ceiling-lamp";

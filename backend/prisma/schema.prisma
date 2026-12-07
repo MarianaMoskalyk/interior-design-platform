@@ -31,6 +31,8 @@ enum CatalogCategory {
 enum SurfaceType {
   floor
   wall
+  /// Плитка на частині стін: фартух, стіни ванної до певної висоти
+  tile
   ceiling
   /// Плінтус: рахується в погонних метрах
   baseboard

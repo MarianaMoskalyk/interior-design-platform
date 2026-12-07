@@ -107,6 +107,14 @@ describe('parseProjectInput', () => {
     expect(out.materials.map((m) => m.surface_type)).toContain('putty');
   });
 
+  it('зберігає плитку смугою на вибраних стінах', () => {
+    const p: any = validProject();
+    const work = { surfaces: { tile: { walls: [1, 3], band: { from: 0, to: 210 } } } };
+    p.scene_data.rooms[0].work = work;
+    p.materials.push({ room_id: p.scene_data.rooms[0].id, surface_type: 'tile', material_id: 'tile-metro', custom_price: null });
+    expect(parseProjectInput(p).scene_data.rooms[0].work).toEqual(work);
+  });
+
   it.each<[string, object]>([
     ['невідомий вид ремонту', { renovation: 'old' }],
     ['п’ять шарів', { surfaces: { wall: { coats: 5 } } }],
@@ -116,6 +124,9 @@ describe('parseProjectInput', () => {
     ['неіснуюча стіна', { surfaces: { wall: { walls: [4] } } }],
     ['порожній список стін', { surfaces: { wall: { walls: [] } } }],
     ['невідома поверхня', { surfaces: { roof: { coats: 1 } } }], // покрівля — у даху, не в кімнаті
+    ['смуга для фарби', { surfaces: { wall: { band: { from: 0, to: 150 } } } }],
+    ['перевернута смуга', { surfaces: { tile: { band: { from: 150, to: 100 } } } }],
+    ['смуга вище 20 м', { surfaces: { tile: { band: { from: 0, to: 2500 } } } }],
   ])('відхиляє обсяг робіт: %s', (_, work) => {
     expect(broken((p) => (p.scene_data.rooms[0].work = work))).toThrow();
   });

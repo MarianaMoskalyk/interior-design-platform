@@ -138,6 +138,71 @@ const BUILDERS: Record<string, (w: number, d: number, h: number) => Part[]> = {
     ...cabinet(w, d * 0.96, h - 0.04, Math.max(2, Math.round(w / 0.6)), WHITE, "#d9dcd6"),
     { size: [w, 0.04, d], at: [0, h - 0.02, 0], color: "#6b6e75" },
   ],
+  "kitchen-base": (w, d, h) => [
+    ...cabinet(w, d * 0.96, h - 0.04, Math.max(1, Math.round(w / 0.5)), WHITE, "#d9dcd6"),
+    { size: [w, 0.04, d], at: [0, h - 0.02, 0], color: "#6b6e75" },
+  ],
+  "kitchen-wall": (w, d, h) => cabinet(w, d, h, Math.max(1, Math.round(w / 0.4)), WHITE, "#d9dcd6"),
+  "kitchen-sink": (w, d, h) => [
+    ...cabinet(w, d * 0.96, h - 0.04, 2, WHITE, "#d9dcd6"),
+    { size: [w, 0.04, d], at: [0, h - 0.02, 0], color: "#6b6e75" },
+    { size: [w * 0.6, 0.015, d * 0.55], at: [0, h + 0.001, d * 0.05], color: "#b9bec6" },
+    { shape: "cylinder", size: [0.03, 0.25, 0.03], at: [0, h + 0.125, -d * 0.35], color: METAL },
+    { size: [0.025, 0.025, 0.18], at: [0, h + 0.24, -d * 0.27], color: METAL },
+  ],
+  stove: (w, d, h) => [
+    { size: [w, h - 0.02, d], at: [0, (h - 0.02) / 2, 0], color: "#e6e7e9" },
+    { size: [w, 0.02, d], at: [0, h - 0.01, 0], color: "#1f2126" },
+    ...[-1, 1].flatMap((sx) =>
+      [-1, 1].map<Part>((sz) => ({
+        shape: "cylinder",
+        size: [w * 0.28, 0.006, w * 0.28],
+        at: [sx * w * 0.22, h + 0.003, sz * d * 0.22],
+        color: "#3b3e46",
+      })),
+    ),
+    { size: [w * 0.85, h * 0.55, 0.01], at: [0, h * 0.38, d / 2 + 0.005], color: "#2a2c31" },
+    { size: [w * 0.6, 0.02, 0.03], at: [0, h * 0.7, d / 2 + 0.02], color: METAL },
+  ],
+  fridge: (w, d, h) => [
+    { size: [w, h, d], at: [0, h / 2, 0], color: "#f2f3f4" },
+    { size: [w * 0.98, 0.006, 0.01], at: [0, h * 0.62, d / 2 + 0.003], color: "#c4c7cc" },
+    ...[h * 0.45, h * 0.8].map<Part>((y) => ({ size: [0.02, 0.25, 0.03], at: [w * 0.4, y, d / 2 + 0.015], color: METAL })),
+  ],
+  bathtub: (w, d, h) => [
+    { size: [w, h, d], at: [0, h / 2, 0], color: "#f7f7f7" },
+    { size: [w - 0.12, 0.01, d - 0.12], at: [0, h - 0.004, 0], color: "#dfe7ec" },
+    { shape: "cylinder", size: [0.03, 0.12, 0.03], at: [-w / 2 + 0.12, h + 0.06, -d / 2 + 0.05], color: METAL },
+  ],
+  shower: (w, d, h) => [
+    { size: [w, 0.12, d], at: [0, 0.06, 0], color: "#f5f5f5" },
+    { size: [0.01, h - 0.12, d], at: [-w / 2 + 0.005, (h + 0.12) / 2, 0], color: "#cfe0e6" },
+    { size: [w, h - 0.12, 0.01], at: [0, (h + 0.12) / 2, d / 2 - 0.005], color: "#d8e7ec" },
+    { size: [0.02, h - 0.12, 0.02], at: [w / 2 - 0.01, (h + 0.12) / 2, d / 2 - 0.01], color: METAL },
+    { shape: "cylinder", size: [0.02, h * 0.85, 0.02], at: [w * 0.3, h * 0.45, -d / 2 + 0.03], color: METAL },
+    { shape: "cylinder", size: [0.2, 0.02, 0.2], at: [w * 0.15, h * 0.88, -d / 2 + 0.15], color: METAL },
+  ],
+  toilet: (w, d, h) => [
+    { shape: "cylinder", size: [w * 0.7, h * 0.5, d * 0.5], at: [0, h * 0.25, d * 0.08], color: "#fafafa" },
+    { shape: "cylinder", size: [w, h * 0.12, d * 0.62], at: [0, h * 0.56, d * 0.12], color: "#f3f3f3" },
+    { size: [w, h * 0.5, d * 0.25], at: [0, h * 0.75, -d / 2 + d * 0.125], color: "#fafafa" },
+  ],
+  washbasin: (w, d, h) => [
+    ...cabinet(w, d * 0.9, h - 0.12, 2, WHITE, "#e3ded6"),
+    { size: [w, 0.12, d], at: [0, h - 0.06, 0], color: "#fafafa" },
+    { size: [w * 0.65, 0.01, d * 0.55], at: [0, h + 0.001, d * 0.05], color: "#dfe7ec" },
+    { shape: "cylinder", size: [0.025, 0.18, 0.025], at: [0, h + 0.09, -d * 0.35], color: METAL },
+  ],
+  washer: (w, d, h) => [
+    { size: [w, h, d], at: [0, h / 2, 0], color: "#f4f4f4" },
+    { size: [w * 0.55, w * 0.55, 0.02], at: [0, h * 0.45, d / 2 + 0.01], color: "#3c4048" },
+    { size: [w * 0.42, w * 0.42, 0.025], at: [0, h * 0.45, d / 2 + 0.015], color: "#8fa4b3" },
+    { size: [w * 0.9, 0.08, 0.01], at: [0, h * 0.9, d / 2 + 0.005], color: "#d5d8dc" },
+  ],
+  boiler: (w, d, h) => [
+    { shape: "cylinder", size: [w, h, d], at: [0, h / 2, 0], color: "#f6f6f6" },
+    ...[-1, 1].map<Part>((s) => ({ shape: "cylinder", size: [0.02, 0.1, 0.02], at: [s * 0.06, -0.05, 0], color: METAL })),
+  ],
   bed: (w, d, h) => [
     { size: [w, h * 0.4, d], at: [0, h * 0.2, 0], color: WOOD },
     { size: [w, h, 0.08], at: [0, h / 2, -d / 2 + 0.04], color: WOOD_DARK },

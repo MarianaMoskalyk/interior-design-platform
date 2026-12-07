@@ -1,7 +1,7 @@
 // Початковий каталог. Моделі й текстури малює редактор, тому адреси мають
 // вигляд procedural://<назва>?colors=<варіанти>.
 type Category = 'furniture' | 'door' | 'window' | 'decor' | 'opening';
-type Surface = 'floor' | 'wall' | 'ceiling' | 'baseboard' | 'primer' | 'putty' | 'roof';
+type Surface = 'floor' | 'wall' | 'tile' | 'ceiling' | 'baseboard' | 'primer' | 'putty' | 'roof';
 type Unit = 'm2' | 'roll' | 'liter' | 'pack' | 'piece';
 
 const item = (
@@ -40,6 +40,17 @@ export const CATALOG_ITEMS = [
   item('window-wide', 'Вікно широке', 'window', 180, 10, 140),
   item('opening-single', 'Отвір у стіні', 'opening', 90, 10, 210),
   item('opening-wide', 'Широкий прохід', 'opening', 160, 10, 220),
+  item('kitchen-base', 'Тумба кухонна', 'furniture', 60, 60, 85),
+  item('kitchen-wall', 'Шафа навісна', 'furniture', 60, 35, 70),
+  item('kitchen-sink', 'Мийка з тумбою', 'furniture', 80, 60, 85),
+  item('stove', 'Плита', 'furniture', 60, 60, 85),
+  item('fridge', 'Холодильник', 'furniture', 60, 65, 185),
+  item('bathtub', 'Ванна', 'furniture', 170, 75, 55),
+  item('shower', 'Душова кабіна', 'furniture', 90, 90, 210),
+  item('toilet', 'Унітаз', 'furniture', 38, 65, 75),
+  item('washbasin', 'Умивальник з тумбою', 'furniture', 60, 45, 85),
+  item('washer', 'Пральна машина', 'furniture', 60, 55, 85),
+  item('boiler', 'Бойлер', 'furniture', 45, 45, 80),
   item('socket', 'Розетка', 'decor', 8, 4, 8),
   item('socket-double', 'Розетка подвійна', 'decor', 15, 4, 8),
   item('switch', 'Вимикач', 'decor', 8, 4, 8),
@@ -87,6 +98,9 @@ export const MATERIALS = [
   material('putty-start', 'Шпаклівка стартова, мішок 25 кг', 'putty', 'pack', 12, 330, 'plain', 'dcd9d2'),
   material('putty-finish', 'Шпаклівка фінішна, мішок 20 кг', 'putty', 'pack', 20, 430, 'plain', 'f4f3ef'),
   // Покрівля даху.
+  material('tile-wall', 'Плитка настінна 20×30', 'tile', 'm2', 1, 480, 'tile', 'eef1f2,d9e4e8,efe6da'),
+  material('tile-metro', 'Плитка «кабанчик» 10×20', 'tile', 'm2', 1, 620, 'tile', 'f7f7f5,cfd9d4,2f3a45'),
+  material('tile-mosaic', 'Мозаїка скляна', 'tile', 'm2', 1, 1150, 'tile', '7fb0c2,d6c8b4,9aa5a0'),
   material('roof-metal', 'Металочерепиця', 'roof', 'm2', 1, 380, 'tile', '7a2e2a,4a4f57,5b3a29'),
   material('roof-shingle', 'Бітумна черепиця, упаковка 3 м²', 'roof', 'pack', 3, 690, 'tile', '6b4b3a,3f4a55,7c3b33'),
   material('roof-membrane', 'Покрівельна мембрана ПВХ', 'roof', 'm2', 1, 290, 'plain', '9aa0a6,d9dcdf'),

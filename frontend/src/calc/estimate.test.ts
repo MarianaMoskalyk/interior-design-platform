@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectangle } from "../editor/geometry";
 import {
+  bandArea,
   baseboardLength,
   chosenWallsArea,
   estimateRoom,
@@ -276,5 +277,39 @@ describe("шари, ділянки й новий ремонт", () => {
       ceiling: { coats: 1, walls: null, area: 4 },
     }, "new"));
     expect(e.surfaces.putty.area).toBe(20.2); // 16,2 + 4
+  });
+});
+
+describe("плитка на стінах", () => {
+  const room = { points: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }], height: 2.7 };
+  const tile = { coverage: 1, price: 500 };
+  const paint = { coverage: 10, price: 300 };
+
+  it("рахує смугу на вибраних стінах без прорізів", () => {
+    // Стіна 1 — 4 м, фартух 85–145 см: 4 × 0,6 = 2,4 м².
+    expect(bandArea(room, [], [0], { from: 85, to: 145 })).toBeCloseTo(2.4);
+    // Вікно 120 × 140 з низом на 90 см перекриває смугу на 55 см.
+    const win = { width: 120, height: 140, sill: 90, edge: 0 };
+    expect(bandArea(room, [win], [0], { from: 85, to: 145 })).toBeCloseTo(2.4 - 1.2 * 0.55);
+    // Проріз на іншій стіні не заважає.
+    expect(bandArea(room, [{ ...win, edge: 1 }], [0], { from: 85, to: 145 })).toBeCloseTo(2.4);
+  });
+
+  it("смуга не вища за стелю", () => {
+    expect(bandArea(room, [], null, { from: 0, to: 500 })).toBeCloseTo(14 * 2.7);
+  });
+
+  it("плитка входить у кошторис і зменшує площу фарбування", () => {
+    const work = { renovation: "refresh" as const, surfaces: { tile: { coats: 1, walls: [0], area: null, band: { from: 85, to: 145 } } } };
+    const e = estimateRoom(room, [], { wall: paint, tile }, work);
+    expect(e.surfaces.tile.area).toBeCloseTo(2.4);
+    expect(e.surfaces.tile.quantity).toBe(3); // 2,4 × 1,1 = 2,64 → 3 м²
+    expect(e.surfaces.wall.area).toBeCloseTo(14 * 2.7 - 2.4);
+  });
+
+  it("без матеріалу плитки нічого не змінюється", () => {
+    const e = estimateRoom(room, [], { wall: paint });
+    expect(e.surfaces.tile.included).toBe(false);
+    expect(e.surfaces.wall.area).toBeCloseTo(14 * 2.7);
   });
 });

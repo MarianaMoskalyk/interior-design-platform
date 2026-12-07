@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { MAX_COATS, isPrep } from "../calc/estimate";
+import { MAX_COATS, TILE_BAND, isPrep } from "../calc/estimate";
 import type { Renovation, Surface } from "../calc/estimate";
 import { activeRoom, useRoomStore } from "../store/roomStore";
 import type { Room } from "../store/roomStore";
@@ -15,7 +15,7 @@ import { RoomSelect } from "./RoomPanel";
 
 const options = <T extends Surface>(list: T[]) =>
   list.map((value) => ({ value, label: SURFACE_LABELS[value] }));
-const FINISH_OPTIONS = options(["floor", "wall", "ceiling", "baseboard"]);
+const FINISH_OPTIONS = options(["floor", "wall", "tile", "ceiling", "baseboard"]);
 const PREP_OPTIONS = options(["primer", "putty"]);
 const RENOVATION: { value: Renovation; label: string }[] = [
   { value: "refresh", label: "Оновлення" },
@@ -31,11 +31,14 @@ function WorkFields({ room, surface }: { room: Room; surface: Surface }) {
   const current = room.surfaces[surface];
   const estimate = scene.rooms.find((r) => r.room.id === room.id)?.estimate;
   const area = estimate?.surfaces[surface].area ?? 0;
+  const wallLike = surface === "wall" || surface === "tile";
+  const band = current.band ?? TILE_BAND;
+  const high = Math.round(room.height * 100);
   const part: Part =
     current.area !== null ? "area" : current.walls !== null ? "walls" : "all";
   const parts: { value: Part; label: string }[] = [
-    { value: "all", label: surface === "wall" ? "Усі стіни" : "Уся" },
-    ...(surface === "wall" ? [{ value: "walls" as const, label: "Вибрані" }] : []),
+    { value: "all", label: wallLike ? "Усі стіни" : "Уся" },
+    ...(wallLike ? [{ value: "walls" as const, label: "Вибрані" }] : []),
     { value: "area", label: "Ділянка" },
   ];
   const choosePart = (next: Part) =>
@@ -98,6 +101,34 @@ function WorkFields({ room, surface }: { room: Room; surface: Surface }) {
                 </li>
               ))}
             </ul>
+          )}
+          {surface === "tile" && part !== "area" && (
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField
+                key={`${room.id}:tile:from`}
+                label="Від підлоги"
+                unit="см"
+                value={band.from}
+                min={0}
+                max={high - 10}
+                onCommit={(from) => set("tile", { band: { from, to: Math.max(band.to, from + 10) } })}
+              />
+              <NumberField
+                key={`${room.id}:tile:to`}
+                label="До висоти"
+                unit="см"
+                value={Math.min(band.to, high)}
+                min={10}
+                max={high}
+                onCommit={(to) => set("tile", { band: { from: Math.min(band.from, to - 10), to } })}
+              />
+            </div>
+          )}
+          {surface === "tile" && (
+            <p className="text-[12px] text-ink-2">
+              Фартух на кухні — зазвичай від 85 до 145 см, у ванній — до 200 см
+              або до стелі. Фарби на ці стіни піде менше.
+            </p>
           )}
           {part === "area" && (
             <NumberField
