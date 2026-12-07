@@ -87,6 +87,8 @@ export interface ProjectDto {
   shopping?: unknown;
   /** Етапи ремонту; перевіряє stages/stages.ts. */
   stages?: unknown;
+  /** Регіон і робота; перевіряє calc/labor.ts. */
+  pricing?: unknown;
 }
 
 /** Увесь будинок: кімнати й меблі позначені поверхом. */

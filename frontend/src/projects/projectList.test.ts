@@ -13,6 +13,7 @@ const card = (name: string, days: number, cost: number | null): ProjectCard => (
   cost,
   shopping: { budget: null, entries: {} },
   stages: { start: null, done: [] },
+  pricing: { region: "city", labor: false },
 });
 const cards = [
   card("Кухня", 1, null),

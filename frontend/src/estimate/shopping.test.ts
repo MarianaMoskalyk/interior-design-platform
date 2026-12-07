@@ -23,6 +23,7 @@ const material = (over: Partial<MaterialRow>): MaterialRow => ({
   price: 1000,
   ownPrice: false,
   cost: 3000,
+  labor: null,
   ...over,
 });
 
@@ -36,6 +37,9 @@ const estimate: EstimateList = {
   openings: [{ name: "Двері", width: 80, depth: null, height: 200, count: 1 }],
   openingsArea: 1.6,
   total: 3000,
+  labor: null,
+  grandTotal: 3000,
+  region: null,
   hasUnknownCost: false,
   hasMissing: true,
 };

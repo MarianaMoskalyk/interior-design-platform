@@ -16,6 +16,7 @@ import { parseProjectInput, parseProjectName, parseShare } from './project-input
 import { ProjectsService } from './projects.service.js';
 import { parseShopping } from './shopping-input.js';
 import { parseStages } from './stages-input.js';
+import { parsePricing } from './pricing-input.js';
 
 @Controller('projects')
 @UseGuards(AuthGuard)
@@ -78,6 +79,15 @@ export class ProjectsController {
     @Body() body: unknown,
   ) {
     return this.projects.saveStages(userId, id, parseStages(body));
+  }
+
+  @Put(':id/pricing')
+  savePricing(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.savePricing(userId, id, parsePricing(body));
   }
 
   @Get(':id/share')

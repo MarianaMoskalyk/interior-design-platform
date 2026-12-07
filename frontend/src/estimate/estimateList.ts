@@ -5,6 +5,9 @@ import type { Strips, Surface } from "../calc/estimate";
 import { SURFACE_LABELS, UNIT_LABELS } from "../editor/catalogData";
 import type { SurfaceType } from "../editor/catalogData";
 import { estimateScene, findMaterial, priceOf, workOf } from "../editor/useEstimate";
+import { DEFAULT_PRICING, laborCost, regionOf } from "../calc/labor";
+import type { Pricing } from "../calc/labor";
+import type { Pattern } from "../store/textures";
 import type { Room } from "../store/roomStore";
 
 // Дані сторінки «Кошторис». Формули — у calc/estimate.ts.
@@ -26,6 +29,8 @@ export interface MaterialRow {
   cost: number | null;
   /** Шпалери в рулонах: скільки смуг і якої довжини. */
   strips?: Strips;
+  /** Робота майстрів, грн; null — роботу не рахуємо або матеріал не вибрано. */
+  labor: number | null;
 }
 
 export interface ItemRow {
@@ -44,7 +49,14 @@ export interface EstimateList {
   items: ItemRow[];
   openings: ItemRow[];
   openingsArea: number;
+  /** Матеріали. */
   total: number;
+  /** Робота; null — не рахуємо. */
+  labor: number | null;
+  /** Матеріали й робота разом. */
+  grandTotal: number;
+  /** Регіон, за яким пораховано роботу. */
+  region: string | null;
   hasUnknownCost: boolean;
   hasMissing: boolean;
 }
@@ -73,8 +85,10 @@ export function scopeLabel(room: Room, surface: Surface) {
   return "уся поверхня";
 }
 
-export function buildEstimate(scene: SavedScene): EstimateList {
+export function buildEstimate(scene: SavedScene, pricing: Pricing = DEFAULT_PRICING): EstimateList {
   const estimate = estimateScene(scene);
+  const work = (surface: SurfaceType, pattern: Pattern | undefined, area: number, coats: number, chosen: boolean) =>
+    pricing.labor && chosen ? laborCost(surface, pattern, area, coats, pricing.region) : null;
   // Кімнати з однаковими назвами на різних поверхах розрізняємо поверхом.
   const many = scene.floors.length > 1;
   const nameOf = (room: Room) => {
@@ -92,6 +106,7 @@ export function buildEstimate(scene: SavedScene): EstimateList {
       const m = findMaterial(chosen.materialId);
       const e = rows.surfaces[surface];
       return {
+        labor: work(surface, m?.pattern, e.area, e.coats, m !== null),
         roomId: room.id,
         room: nameOf(room),
         surface,
@@ -115,6 +130,7 @@ export function buildEstimate(scene: SavedScene): EstimateList {
   if (roof && cover) {
     const m = findMaterial(roof.materialId);
     materials.push({
+      labor: work("roof", m?.pattern, cover.area, 1, m !== null),
       roomId: ROOF_ID,
       room: "Дах",
       surface: "roof",
@@ -130,6 +146,9 @@ export function buildEstimate(scene: SavedScene): EstimateList {
       cost: cover.cost,
     });
   }
+  const laborTotal = pricing.labor
+    ? round2(materials.reduce((n, m) => n + (m.labor ?? 0), 0))
+    : null;
   const size = (o: { name: string; width: number; height: number }) => ({
     name: o.name,
     width: round2(o.width),
@@ -153,6 +172,9 @@ export function buildEstimate(scene: SavedScene): EstimateList {
     openings: group(scene.openings.map((o) => ({ ...size(o), depth: null }))),
     openingsArea: estimate.openingsArea,
     total: estimate.total,
+    labor: laborTotal,
+    grandTotal: round2(estimate.total + (laborTotal ?? 0)),
+    region: pricing.labor ? regionOf(pricing.region).label : null,
     hasUnknownCost: estimate.hasUnknownCost,
     // Плінтус необов'язковий: без нього кошторис усе одно повний.
     hasMissing: materials.some(
@@ -187,10 +209,11 @@ function cell(text: string) {
 export function toCsv(projectName: string, e: EstimateList): string {
   // Одну кімнату в кожному рядку не повторюємо.
   const many = e.rooms.length > 1;
+  const withLabor = e.labor !== null;
   const rows: string[][] = [
     ["Проєкт", projectName],
     [],
-    [...(many ? ["Кімната"] : []), "Поверхня", "Матеріал", "Що обробляють", "Шари", "Площа, м² (плінтус — м)", "Із запасом", "Кількість", "Одиниця", "Ціна, грн", "Вартість, грн"],
+    [...(many ? ["Кімната"] : []), "Поверхня", "Матеріал", "Що обробляють", "Шари", "Площа, м² (плінтус — м)", "Із запасом", "Кількість", "Одиниця", "Ціна, грн", "Вартість, грн", ...(withLabor ? ["Робота, грн"] : [])],
     ...e.materials.map((m) => [
       ...(many ? [m.room] : []),
       SURFACE_LABELS[m.surface],
@@ -203,8 +226,12 @@ export function toCsv(projectName: string, e: EstimateList): string {
       m.unit,
       number(m.price),
       number(m.cost),
+      ...(withLabor ? [number(m.labor)] : []),
     ]),
-    [totalLabel(e), ...(many ? [""] : []), "", "", "", "", "", "", "", "", number(e.total)],
+    [totalLabel(e), ...(many ? [""] : []), "", "", "", "", "", "", "", "", number(e.total), ...(withLabor ? [number(e.labor)] : [])],
+    ...(withLabor
+      ? [[`Разом із роботою (${e.region})`, ...(many ? [""] : []), "", "", "", "", "", "", "", "", "", number(e.grandTotal)]]
+      : []),
   ];
   const all = [...e.items, ...e.openings];
   if (all.length)

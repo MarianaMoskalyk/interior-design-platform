@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { ProjectInput } from './project-input.js';
 import type { Shopping } from './shopping-input.js';
 import type { StageProgress } from './stages-input.js';
+import type { Pricing } from './pricing-input.js';
 import { upgradeScene } from './scene-upgrade.js';
 
 const include = { materials: true } as const;
@@ -35,6 +36,7 @@ const toDto = (p: Row) => ({
   })),
   shopping: (p.shopping ?? null) as Shopping | null,
   stages: (p.stages ?? null) as StageProgress | null,
+  pricing: (p.pricing ?? null) as Pricing | null,
   updated_at: p.updated_at,
 });
 
@@ -127,6 +129,9 @@ export class ProjectsService {
         ...(source.stages !== null && {
           stages: source.stages as Prisma.InputJsonValue,
         }),
+        ...(source.pricing !== null && {
+          pricing: source.pricing as Prisma.InputJsonValue,
+        }),
         materials: {
           create: source.materials.map((m) => ({
             material_id: m.material_id,
@@ -151,10 +156,14 @@ export class ProjectsService {
     return this.saveExtra(user_id, id, { stages }).then(() => stages);
   }
 
+  savePricing(user_id: string, id: string, pricing: Pricing) {
+    return this.saveExtra(user_id, id, { pricing }).then(() => pricing);
+  }
+
   private async saveExtra(
     user_id: string,
     id: string,
-    data: { shopping?: Shopping; stages?: StageProgress },
+    data: { shopping?: Shopping; stages?: StageProgress; pricing?: Pricing },
   ) {
     const row = await this.prisma.project.findFirst({
       where: { id, user_id },
@@ -202,7 +211,7 @@ export class ProjectsService {
     });
     if (!row) throw new NotFoundException('Посилання не працює');
     // Покупки й бюджет — особисті, за посиланням їх не показуємо.
-    const { id: _id, description: _description, shopping: _s, stages: _st, ...view } = withoutUnderlays(toDto(row));
+    const { id: _id, description: _description, shopping: _s, stages: _st, pricing: _p, ...view } = withoutUnderlays(toDto(row));
     return view;
   }
 

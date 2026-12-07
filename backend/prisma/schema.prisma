@@ -84,6 +84,8 @@ model Project {
   shopping      Json?
   /// Етапи ремонту: дата початку й виконані етапи
   stages        Json?
+  /// Регіон і чи рахувати роботу майстрів
+  pricing       Json?
   thumbnail_url String?
   is_shared     Boolean           @default(false)
   share_token   String?           @unique

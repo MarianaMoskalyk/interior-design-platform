@@ -23,6 +23,8 @@ import { EstimateTables, Warning } from "./EstimateTables";
 import { ShoppingSection } from "./ShoppingSection";
 import { buildEstimate, fileName, toCsv } from "./estimateList";
 import type { EstimateList } from "./estimateList";
+import { DEFAULT_PRICING, REGIONS } from "../calc/labor";
+import type { Pricing, RegionId } from "../calc/labor";
 
 interface Loaded {
   cards: ProjectCard[];
@@ -68,10 +70,18 @@ export default function EstimatePage() {
   const cards = data?.cards;
   // Без номера в адресі показуємо проєкт, який змінювали останнім.
   const card = id ? cards?.find((c) => c.id === id) : cards?.[0];
+  // Регіон і робота змінюються тут же; зберігаємо окремо від сцени.
+  const [pricing, setPricing] = useState<Record<string, Pricing>>({});
+  const current = card ? (pricing[card.id] ?? card.pricing) : DEFAULT_PRICING;
   const estimate = useMemo(
-    () => (card?.scene ? buildEstimate(card.scene) : null),
-    [card],
+    () => (card?.scene ? buildEstimate(card.scene, current) : null),
+    [card, current],
   );
+  const changePricing = (next: Pricing) => {
+    if (!card) return;
+    setPricing((all) => ({ ...all, [card.id]: next }));
+    api(`/projects/${encodeURIComponent(card.id)}/pricing`, "PUT", next).catch(showError);
+  };
 
   return (
     <AppShell
@@ -163,6 +173,8 @@ export default function EstimatePage() {
 
       {card?.scene && estimate && (
         <Content
+          pricing={current}
+          onPricing={changePricing}
           card={card}
           rooms={card.scene.rooms}
           estimate={estimate}
@@ -185,11 +197,15 @@ function download(name: string, text: string) {
 }
 
 function Content({
+  pricing,
+  onPricing,
   card,
   rooms,
   estimate: e,
   catalogOk,
 }: {
+  pricing: Pricing;
+  onPricing: (p: Pricing) => void;
   card: ProjectCard;
   rooms: Room[];
   estimate: EstimateList;
@@ -218,6 +234,31 @@ function Content({
         </div>
       </div>
 
+      <div className="print:hidden mt-4 flex flex-wrap items-end gap-x-5 gap-y-2">
+        <label className="block">
+          <span className="block mb-1 text-[12px] text-ink-2">Регіон</span>
+          <select
+            value={pricing.region}
+            onChange={(ev) => onPricing({ ...pricing, region: ev.target.value as RegionId })}
+            className="h-9 px-2.5 rounded-control border border-line bg-surface text-[13px]"
+          >
+            {REGIONS.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="h-9 flex items-center gap-2 text-[14px] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={pricing.labor}
+            onChange={(ev) => onPricing({ ...pricing, labor: ev.target.checked })}
+            className="size-4 accent-accent"
+          />
+          Рахувати роботу майстрів
+        </label>
+      </div>
       {!catalogOk && (
         <Warning>
           Каталог недоступний, тому ціни вбудовані й можуть відрізнятися.

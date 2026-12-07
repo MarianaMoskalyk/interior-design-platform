@@ -405,6 +405,21 @@ describe('етапи ремонту', () => {
   });
 });
 
+describe('регіон і робота', () => {
+  it('зберігає налаштування цін і перевіряє їх', async () => {
+    const { id, updated_at } = await createProject();
+    const url = `/api/projects/${id}/pricing`;
+    expect((await http().get(`/api/projects/${id}`)).body.pricing).toBeNull();
+    const pricing = { region: 'lviv', labor: true };
+    expect((await http().put(url).send(pricing).expect(200)).body).toEqual(pricing);
+    const { body } = await http().get(`/api/projects/${id}`);
+    expect(body).toMatchObject({ pricing, updated_at });
+    for (const bad of [{ region: 'paris', labor: true }, { region: 'lviv' }, { region: 'lviv', labor: 1 }, { region: 'kyiv', labor: false, x: 1 }])
+      await http().put(url).send(bad).expect(400);
+    await anonymous().put(url).send(pricing).expect(401);
+  });
+});
+
 describe('AI-порадник', () => {
   it('каже, чи підключено AI, і не видає ключ', async () => {
     await anonymous().get('/api/ai/status').expect(401);
