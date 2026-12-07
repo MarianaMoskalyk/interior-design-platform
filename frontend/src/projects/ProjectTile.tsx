@@ -2,9 +2,11 @@ import { Link } from "react-router-dom";
 import {
   CalendarDays,
   Coins,
+  Columns2,
   Copy,
   EllipsisVertical,
   FolderOpen,
+  GitBranch,
   Pencil,
   ReceiptText,
   Share2,
@@ -29,6 +31,8 @@ interface Props {
   onEstimate: () => void;
   onShare: () => void;
   onDuplicate: () => void;
+  onVariant: () => void;
+  onCompare: () => void;
   onRename: () => void;
   onDelete: () => void;
 }
@@ -40,6 +44,8 @@ export default function ProjectTile({
   onEstimate,
   onShare,
   onDuplicate,
+  onVariant,
+  onCompare,
   onRename,
   onDelete,
 }: Props) {
@@ -99,6 +105,8 @@ export default function ProjectTile({
           { label: "Кошторис", icon: <ReceiptText size={16} />, disabled: damaged, onSelect: onEstimate },
           { label: "Поділитися", icon: <Share2 size={16} />, disabled: damaged, onSelect: onShare },
           { label: "Дублювати", icon: <Copy size={16} />, disabled: damaged, onSelect: onDuplicate },
+          { label: "Створити варіант", icon: <GitBranch size={16} />, disabled: damaged, onSelect: onVariant },
+          { label: "Порівняти", icon: <Columns2 size={16} />, disabled: damaged, onSelect: onCompare },
           { label: "Перейменувати", icon: <Pencil size={16} />, onSelect: onRename },
           { label: "Видалити", icon: <Trash2 size={16} />, danger: true, onSelect: onDelete },
         ]}

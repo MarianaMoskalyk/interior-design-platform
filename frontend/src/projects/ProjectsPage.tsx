@@ -23,6 +23,7 @@ import RoomImage from "./RoomImage";
 import { RECENT_DAYS, SORTS, selectCards, toCard } from "./projectList";
 import type { ProjectCard, SortKey } from "./projectList";
 import { TEMPLATES } from "./templates";
+import { variantName } from "../compare/compare";
 
 const VIEW_KEY = "roomplan.projects.view";
 const path = (id: string) => `/projects/${encodeURIComponent(id)}`;
@@ -128,6 +129,23 @@ export default function ProjectsPage() {
     setError(null);
     try {
       const dto = await api<ProjectDto>(`${path(card.id)}/duplicate`, "POST");
+      setCards((all) => all && [toCard(dto), ...all]);
+      touch();
+    } catch (e) {
+      showError(e);
+    }
+    setBusy(false);
+  };
+
+  // Варіант — копія з назвою «… (варіант B)», щоб порівняти два рішення.
+  const variant = async (card: ProjectCard) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const copy = await api<ProjectDto>(`${path(card.id)}/duplicate`, "POST");
+      const name = variantName(card.name, (cards ?? []).map((c) => c.name));
+      const dto = await api<ProjectDto>(path(copy.id), "PATCH", { name });
       setCards((all) => all && [toCard(dto), ...all]);
       touch();
     } catch (e) {
@@ -299,6 +317,8 @@ export default function ProjectsPage() {
                   onOpen={() => navigate(path(card.id))}
                   onEstimate={() => navigate(`/estimate/${encodeURIComponent(card.id)}`)}
                   onDuplicate={() => void duplicate(card)}
+                  onVariant={() => void variant(card)}
+                  onCompare={() => navigate(`/compare/${encodeURIComponent(card.id)}`)}
                   onShare={() => setDialog({ kind: "share", card })}
                   onRename={() => setDialog({ kind: "rename", card })}
                   onDelete={() => setDialog({ kind: "delete", card })}
