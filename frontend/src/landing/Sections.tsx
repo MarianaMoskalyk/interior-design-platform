@@ -3,7 +3,7 @@
 import { lazy, Suspense, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Box, Check, Play, Quote } from "lucide-react";
+import { ArrowRight, Check, Play, Quote } from "lucide-react";
 import { parseProject } from "../api/projectData";
 import { FINISHES } from "../calc/estimate";
 import { SURFACE_LABELS } from "../editor/catalogData";
@@ -11,6 +11,7 @@ import { num, uah2 } from "../editor/format";
 import { estimateScene } from "../editor/useEstimate";
 import { TEMPLATES } from "../projects/templates";
 import { buildStages } from "../stages/stages";
+import { Logo } from "../ui";
 import { DEMO_POINTS, NAV, PREVIEW, REVIEWS, STEPS } from "./content";
 import type { SectionId } from "./content";
 import Reveal from "./Reveal";
@@ -439,10 +440,10 @@ export function Footer({ onNavigate }: { onNavigate: (id: SectionId) => void }) 
         <button
           type="button"
           onClick={() => onNavigate("top")}
-          className="inline-flex items-center gap-2 font-display text-[18px] font-bold text-lp-heading"
+          aria-label="RoomPlan AI, на початок сторінки"
+          className="self-start text-[18px]"
         >
-          <Box size={24} className="text-lp-accent" aria-hidden />
-          RoomPlan AI
+          <Logo size={28} />
         </button>
         <nav aria-label="Нижнє меню" className="flex flex-wrap gap-x-6 gap-y-2 text-[14px]">
           {NAV.map((n) => (

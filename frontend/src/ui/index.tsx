@@ -228,10 +228,14 @@ export function Modal({
   );
 }
 
-export function Logo({ size = 26 }: { size?: number }) {
+/**
+ * Логотип RoomPlan AI — однаковий на всіх сторінках: синій куб і назва шрифтом Manrope.
+ * Розмір тексту задає батьківський елемент, size — розмір куба.
+ */
+export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <span className="flex items-center gap-2.5 whitespace-nowrap">
-      <Box size={size} strokeWidth={2.2} className="shrink-0 text-accent" />
+    <span className="flex items-center gap-2.5 whitespace-nowrap font-display font-bold tracking-[-0.01em] text-lp-heading">
+      <Box size={size} strokeWidth={1.8} aria-hidden className="shrink-0 text-lp-accent" />
       RoomPlan AI
     </span>
   );

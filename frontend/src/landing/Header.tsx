@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Box, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
+import { Logo } from "../ui";
 import { NAV } from "./content";
 import type { SectionId } from "./content";
 import StartLink from "./StartLink";
@@ -60,11 +61,10 @@ export default function Header({ active, scrolled, onNavigate, signedIn }: Props
         <button
           type="button"
           onClick={() => go("top")}
-          className="mr-auto flex items-center gap-2.5 font-display text-[19px] font-bold text-lp-heading whitespace-nowrap"
+          className="mr-auto text-[19px]"
           aria-label="RoomPlan AI, на початок сторінки"
         >
-          <Box size={32} strokeWidth={1.8} aria-hidden className="text-lp-accent" />
-          RoomPlan AI
+          <Logo size={32} />
         </button>
         <nav aria-label="Розділи сторінки" className="hidden lg:block">
           <ul className="flex items-center gap-8">

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import "@fontsource-variable/manrope";
 import { useAuth } from "../store/auth";
 import { NAV } from "../landing/content";
 import type { SectionId } from "../landing/content";
