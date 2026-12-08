@@ -72,6 +72,8 @@ interface SegmentedProps<T extends string> {
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
   className?: string;
+  /** Багато варіантів: переносити на другий рядок, а не вилазити за край. */
+  wrap?: boolean;
 }
 
 export function Segmented<T extends string>({
@@ -80,12 +82,13 @@ export function Segmented<T extends string>({
   options,
   onChange,
   className,
+  wrap,
 }: SegmentedProps<T>) {
   return (
     <div
       role="group"
       aria-label={label}
-      className={cx("flex p-1 gap-1 rounded-control bg-canvas", className)}
+      className={cx("flex p-1 gap-1 rounded-control bg-canvas", wrap && "flex-wrap", className)}
     >
       {options.map((o) => (
         <button
@@ -94,7 +97,8 @@ export function Segmented<T extends string>({
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cx(
-            "flex-1 h-8 px-2.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors",
+            "h-8 px-2.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors",
+            wrap ? "flex-auto" : "flex-1",
             o.value === value
               ? "bg-accent text-white"
               : "text-ink-2 hover:text-ink",

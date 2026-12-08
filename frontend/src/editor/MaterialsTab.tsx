@@ -228,6 +228,7 @@ export default function MaterialsTab() {
         value={shown}
         onChange={setSurface}
         options={FINISH_OPTIONS}
+        wrap
       />
       {fresh && (
         <Segmented
