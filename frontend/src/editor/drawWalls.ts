@@ -27,9 +27,16 @@ export function snapDrawPoint(
     ...draft.slice(0, 1),
     ...rooms.flatMap((r) => outline(r.points, LIMITS.gap)),
   ];
+  // Рівна стіна від попереднього кута важливіша за кут поруч: інакше
+  // стіна ледь помітно скошується до сусіднього кута.
+  const last = draft[draft.length - 1];
+  const keepX = last && Math.abs(p.x - last.x) < reach;
+  const keepY = last && Math.abs(p.y - last.y) < reach;
   let best: Point | null = null;
   let bestD = reach;
   for (const c of corners) {
+    if (keepX && Math.abs(c.x - last.x) >= 0.5) continue;
+    if (keepY && Math.abs(c.y - last.y) >= 0.5) continue;
     const d = Math.hypot(c.x - p.x, c.y - p.y);
     if (d < bestD) {
       best = c;
@@ -40,7 +47,6 @@ export function snapDrawPoint(
 
   const at = { x: toGrid(p.x), y: toGrid(p.y) };
   // Вирівнюємо по горизонталі чи вертикалі з попереднім і першим кутом.
-  const last = draft[draft.length - 1];
   for (const q of [last, draft[0]]) {
     if (!q) continue;
     if (Math.abs(p.x - q.x) < reach) at.x = q.x;

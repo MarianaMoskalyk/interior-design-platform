@@ -148,10 +148,10 @@ function ModelUpload({
         {form.upload ? (
           <>
             <span className="inline-flex items-center gap-1.5 text-[13px] text-success">
-              <Box size={16} /> Власна модель завантажена
+              <Box size={16} /> Модель .glb
             </span>
-            <Button disabled={busy} onClick={() => input.current?.click()}>Замінити</Button>
-            <Button disabled={busy} onClick={() => { set({ upload: "" }); setNote(null); }}>
+            <Button className="h-8" disabled={busy} onClick={() => input.current?.click()}>Замінити</Button>
+            <Button className="h-8" disabled={busy} onClick={() => { set({ upload: "" }); setNote(null); }}>
               Прибрати
             </Button>
           </>
