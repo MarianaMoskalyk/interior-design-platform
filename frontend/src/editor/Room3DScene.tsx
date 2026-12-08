@@ -53,7 +53,7 @@ import type { Edge } from "./polygon";
 type Orbit = ComponentRef<typeof OrbitControls>;
 type Gizmo = ComponentRef<typeof TransformControls>;
 
-const ACCENT = "#6557e0";
+const ACCENT = "#4f6bed";
 const FLOOR = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const enableOrbit = (orbit: Orbit | null, enabled: boolean) => {
   if (orbit) orbit.enabled = enabled;

@@ -17,7 +17,7 @@ const MARGIN = 110; // поле навколо плану для розмірі�
 const SHEET_PX = 1000;
 const INK = "#1d2030";
 const MUTED = "#565b70";
-const MARK = "#6557e0";
+const MARK = "#4f6bed";
 
 const path = (pts: Point[]) => `M${pts.map((p) => `${p.x} ${p.y}`).join("L")}Z`;
 

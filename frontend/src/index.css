@@ -5,10 +5,10 @@
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
     Roboto, "Helvetica Neue", sans-serif;
 
-  --color-accent: #6557e0;
-  --color-accent-strong: #5143cc;
-  --color-accent-soft: #efedfd;
-  --color-accent-line: #cfc9f7;
+  --color-accent: #4f6bed; /* як кнопки головної сторінки */
+  --color-accent-strong: #3f58d6;
+  --color-accent-soft: #e9edff;
+  --color-accent-line: #c5cef8;
 
   --color-ink: #1d2030;
   --color-ink-2: #565b70;

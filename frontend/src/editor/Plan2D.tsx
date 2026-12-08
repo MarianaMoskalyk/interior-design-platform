@@ -198,7 +198,7 @@ const RULER = 24; // товщина лінійки, px
 const MARGIN = 90; // місце навколо кімнати для розмірів, см
 const INK = "#1d2030";
 const MUTED = "#565b70";
-const ACCENT = "#6557e0";
+const ACCENT = "#4f6bed";
 
 interface View {
   cx: number; // центр видимої області, см
