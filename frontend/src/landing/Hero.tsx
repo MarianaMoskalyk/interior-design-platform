@@ -27,11 +27,11 @@ export default function Hero({ signedIn }: { signedIn: boolean | null }) {
         alt="Світла вітальня з білим кутовим диваном, мармуровим столиком і синіми подушками"
         fetchPriority="high"
         decoding="async"
-        className="absolute inset-0 -z-20 w-full h-full object-cover object-[70%_center] opacity-60 lg:opacity-100"
+        className="absolute inset-0 -z-20 w-full h-full object-cover object-[72%_center] opacity-80 lg:opacity-100"
       />
       <div
         aria-hidden
-        className="absolute inset-0 -z-10 bg-gradient-to-b from-lp-bg via-lp-bg/85 to-lp-bg-2/90 lg:bg-gradient-to-r lg:from-lp-bg lg:via-lp-bg/80 lg:to-transparent"
+        className="absolute inset-0 -z-10 bg-gradient-to-b from-lp-bg from-10% via-lp-bg/75 via-45% to-lp-bg/20 lg:bg-gradient-to-r lg:from-lp-bg lg:from-15% lg:via-lp-bg/55 lg:via-38% lg:to-transparent lg:to-58%"
       />
 
       <div className="max-w-[1240px] mx-auto px-4 sm:px-8 pt-8 lg:pt-14 pb-8 lg:pb-12">
