@@ -10,7 +10,7 @@ import { useCreateProject } from "../projects/useCreateProject";
 import { noteAuthError } from "../store/auth";
 import { loadCatalog } from "../store/catalog";
 import { Button, IconButton, Segmented } from "../ui";
-import { LIMITS, moveStage, newStage, schedule, stagesOf } from "./stages";
+import { LIMITS, moveStage, newStage, rescale, schedule, stagesOf, workOf } from "./stages";
 import type { Stage, StageId, StageProgress, Weekend } from "./stages";
 
 async function load() {
@@ -158,7 +158,24 @@ function Plan({ card, scene }: { card: ProjectCard; scene: SavedScene }) {
   // Перша зміна копіює шаблон у власний список.
   const setList = (list: Stage[]) => change({ ...progress, list });
   const update = (id: StageId, patch: Partial<Stage>) =>
-    setList(stages.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+    setList(
+      stages.map((s) => {
+        if (s.id !== id) return s;
+        const next = { ...s, ...patch };
+        if (next.days === s.days) return next;
+        // Нові дні: висихання не довше за етап, обсяг роботи — з днів для цієї бригади.
+        const wait = Math.min(s.wait ?? 0, next.days - 1);
+        const { wait: _wait, ...rest } = next;
+        return { ...rest, ...(wait > 0 && { wait }), work: workOf(next.days, wait, progress.crew) };
+      }),
+    );
+  // Своїм етапам перераховуємо дні, шаблон складеться заново сам.
+  const setCrew = (crew: number) =>
+    change({
+      ...progress,
+      crew,
+      list: progress.list && rescale(progress.list, progress.crew, crew),
+    });
   const remove = (s: Stage) => {
     if (!window.confirm(`Прибрати етап «${s.title}»?`)) return;
     setList(stages.filter((x) => x.id !== s.id));
@@ -218,6 +235,28 @@ function Plan({ card, scene }: { card: ProjectCard; scene: SavedScene }) {
             onChange={(weekend) => change({ ...progress, weekend })}
             className="print:hidden"
           />
+          <div className="flex items-center gap-2">
+            <span className="mr-auto text-[13px]">Майстрів у бригаді</span>
+            <IconButton
+              label="Менше майстрів"
+              disabled={progress.crew <= 1}
+              onClick={() => setCrew(progress.crew - 1)}
+              className="print:hidden size-8"
+            >
+              <Minus size={14} />
+            </IconButton>
+            <b className="min-w-6 text-center tabular-nums text-[14px]" aria-live="polite">
+              {progress.crew}
+            </b>
+            <IconButton
+              label="Більше майстрів"
+              disabled={progress.crew >= LIMITS.crew}
+              onClick={() => setCrew(progress.crew + 1)}
+              className="print:hidden size-8"
+            >
+              <Plus size={14} />
+            </IconButton>
+          </div>
         </div>
         <div className="p-3 rounded-panel border border-line bg-canvas text-[13px]">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
@@ -364,9 +403,9 @@ function Plan({ card, scene }: { card: ProjectCard; scene: SavedScene }) {
         </Button>
       </div>
       <p className="mt-4 text-[13px] text-ink-2">
-        Шаблон складено з проєкту за середніми нормами для бригади з двох майстрів, з часом на
-        висихання стяжки, шпаклівки й фарби. Змініть етапи під свою бригаду: назву, роботи,
-        кількість днів і порядок.
+        Шаблон складено з проєкту за середніми нормами виробітку, з часом на висихання стяжки,
+        шпаклівки й фарби: більше майстрів — швидша робота, але висихання не прискорити.
+        Змініть етапи під свою бригаду: назву, роботи, кількість днів і порядок.
       </p>
     </>
   );

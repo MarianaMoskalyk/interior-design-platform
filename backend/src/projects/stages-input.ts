@@ -7,6 +7,10 @@ export interface Stage {
   works: string[];
   /** Робочі дні. */
   days: number;
+  /** Скільки з них — висихання; від кількості майстрів не залежить. */
+  wait?: number;
+  /** Обсяг роботи в днях для бригади з двох, дробовий. */
+  work?: number;
 }
 
 /** Стан етапів ремонту: дата початку, виконані етапи, власний список і вихідні. */
@@ -17,12 +21,14 @@ export interface StageProgress {
   /** null — етапи складає шаблон із проєкту. */
   list: Stage[] | null;
   weekend: 'sun' | 'sat-sun';
+  /** Майстрів у бригаді. */
+  crew: number;
 }
 
 const MAX_DONE = 50;
-export const STAGE_LIMITS = { stages: 40, title: 80, works: 15, work: 200, days: 365 };
+export const STAGE_LIMITS = { stages: 40, title: 80, works: 15, work: 200, days: 365, crew: 10 };
 const ID = /^[a-z0-9-]{1,40}$/;
-const FIELDS = ['start', 'done', 'list', 'weekend'];
+const FIELDS = ['start', 'done', 'list', 'weekend', 'crew'];
 
 const fail = (message: string): never => {
   throw new BadRequestException(message);
@@ -34,9 +40,9 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 function parseStage(raw: unknown, n: number): Stage {
   const at = `Етап ${n}`;
   if (!isObject(raw)) return fail(`${at}: очікується об’єкт`);
-  const extra = Object.keys(raw).find((k) => !['id', 'title', 'works', 'days'].includes(k));
+  const extra = Object.keys(raw).find((k) => !['id', 'title', 'works', 'days', 'wait', 'work'].includes(k));
   if (extra) fail(`${at}: зайве поле ${extra}`);
-  const { id, title, works, days } = raw;
+  const { id, title, works, days, wait, work } = raw;
   if (typeof id !== 'string' || !ID.test(id)) fail(`${at}: неправильний id`);
   const name = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : '';
   if (!name || name.length > STAGE_LIMITS.title)
@@ -55,7 +61,27 @@ function parseStage(raw: unknown, n: number): Stage {
       fail(`${at}: робота — рядок до ${STAGE_LIMITS.work} символів`);
     return (w as string).trim();
   });
-  return { id: id as string, title: name, works: list.filter(Boolean), days: days as number };
+  if (
+    wait !== undefined &&
+    (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait >= (days as number))
+  )
+    fail(`${at}: висихання — ціле число днів, менше за тривалість етапу`);
+  if (
+    work !== undefined &&
+    (typeof work !== 'number' ||
+      !Number.isFinite(work) ||
+      work <= 0 ||
+      work > STAGE_LIMITS.days * STAGE_LIMITS.crew)
+  )
+    fail(`${at}: обсяг роботи — додатне число днів`);
+  return {
+    id: id as string,
+    title: name,
+    works: list.filter(Boolean),
+    days: days as number,
+    ...(typeof wait === 'number' && wait > 0 && { wait }),
+    ...(typeof work === 'number' && { work: Math.round(work * 100) / 100 }),
+  };
 }
 
 export function parseStages(body: unknown): StageProgress {
@@ -87,10 +113,14 @@ export function parseStages(body: unknown): StageProgress {
   const weekend = b.weekend ?? 'sun';
   if (weekend !== 'sun' && weekend !== 'sat-sun')
     fail('weekend: «sun» або «sat-sun»');
+  const crew = b.crew ?? 2;
+  if (typeof crew !== 'number' || !Number.isInteger(crew) || crew < 1 || crew > STAGE_LIMITS.crew)
+    fail(`crew: від 1 до ${STAGE_LIMITS.crew} майстрів`);
   return {
     start: start as string | null,
     done: [...new Set(done as string[])],
     list,
     weekend: weekend as StageProgress['weekend'],
+    crew: crew as number,
   };
 }

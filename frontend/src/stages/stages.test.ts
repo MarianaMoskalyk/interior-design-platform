@@ -3,7 +3,7 @@ import { parseProject } from "../api/projectData";
 import type { SavedScene } from "../api/projectData";
 import type { SceneObject } from "../editor/geometry";
 import { TEMPLATES } from "../projects/templates";
-import { EMPTY_PROGRESS, buildStages, moveStage, newStage, parseProgress, schedule, stagesOf } from "./stages";
+import { EMPTY_PROGRESS, buildStages, moveStage, newStage, parseProgress, rescale, schedule, stagesOf } from "./stages";
 import type { Stage } from "./stages";
 
 const scene = (id: string): SavedScene =>
@@ -100,6 +100,35 @@ describe("етапи ремонту", () => {
     const progress = parseProgress({ start: null, done: [], list, weekend: "sat-sun" });
     expect(stagesOf(s, progress).map((x) => x.id)).toEqual(list.map((x) => x.id));
     expect(stagesOf(s, EMPTY_PROGRESS)).toEqual(template);
+  });
+
+  it("більше майстрів — швидше, але висихання не скорочується", () => {
+    const s = scene("studio");
+    s.rooms[0].renovation = "new";
+    const total = (crew: number) => buildStages(s, crew).reduce((n, x) => n + x.days, 0);
+    expect(total(4)).toBeLessThan(total(2));
+    expect(total(1)).toBeGreaterThan(total(2));
+    const leveling = (crew: number) => buildStages(s, crew).find((x) => x.id === "leveling")!;
+    expect(leveling(2).wait).toBe(3);
+    expect(leveling(10)).toMatchObject({ wait: 3 });
+    expect(leveling(10).days).toBeLessThan(leveling(2).days);
+    expect(stagesOf(s, { list: null, crew: 4 })).toEqual(buildStages(s, 4));
+  });
+
+  it("власні етапи перераховує на іншу бригаду", () => {
+    const list: Stage[] = [
+      { id: "leveling", title: "Шпаклівка", works: [], days: 7, wait: 3 },
+      { id: "custom-1", title: "Вікна", works: [], days: 1 },
+    ];
+    expect(rescale(list, 2, 4).map((x) => x.days)).toEqual([5, 1]);
+    expect(rescale(list, 2, 1).map((x) => x.days)).toEqual([11, 2]);
+    // Туди й назад — ті самі дні: обсяг роботи зберігається.
+    expect(rescale(rescale(list, 2, 4), 4, 2).map((x) => x.days)).toEqual([7, 1]);
+    const s = scene("studio");
+    expect(rescale(buildStages(s, 4), 4, 2)).toEqual(buildStages(s, 2));
+    expect(parseProgress({ crew: 3 }).crew).toBe(3);
+    expect(parseProgress({ crew: 0 }).crew).toBe(2);
+    expect(parseProgress({ list: [{ ...list[0], wait: 9 }] }).list![0].wait).toBeUndefined();
   });
 
   it("пошкоджені власні етапи відкидає", () => {

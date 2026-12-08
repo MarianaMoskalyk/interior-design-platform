@@ -18,6 +18,10 @@ export interface Stage {
   works: string[];
   /** Робочі дні. */
   days: number;
+  /** Скільки з них — висихання: від кількості майстрів не залежить. */
+  wait?: number;
+  /** Обсяг роботи в днях для бригади з двох, дробовий; з нього рахуємо дні для іншої бригади. */
+  work?: number;
 }
 
 /** Вихідні: лише неділя чи субота й неділя. */
@@ -31,15 +35,45 @@ export interface StageProgress {
   /** Етапи, змінені вручну; null — шаблон із проєкту. */
   list: Stage[] | null;
   weekend: Weekend;
+  /** Майстрів у бригаді. */
+  crew: number;
 }
 
-export const EMPTY_PROGRESS: StageProgress = { start: null, done: [], list: null, weekend: "sun" };
+/** Норми виробітку нижче — для бригади з двох майстрів. */
+export const BASE_CREW = 2;
 
-export const LIMITS = { stages: 40, title: 80, works: 15, work: 200, days: 365 };
+export const EMPTY_PROGRESS: StageProgress = {
+  start: null,
+  done: [],
+  list: null,
+  weekend: "sun",
+  crew: BASE_CREW,
+};
 
-/** Етапи проєкту: змінені вручну або шаблон. */
-export const stagesOf = (scene: SavedScene, progress: StageProgress) =>
-  progress.list ?? buildStages(scene);
+export const LIMITS = { stages: 40, title: 80, works: 15, work: 200, days: 365, crew: 10 };
+
+/** Етапи проєкту: змінені вручну або шаблон для вибраної бригади. */
+export const stagesOf = (scene: SavedScene, progress: Pick<StageProgress, "list" | "crew">) =>
+  progress.list ?? buildStages(scene, progress.crew);
+
+/** Днів на етап: роботу ділимо між майстрами, висихання не скоротити. */
+export const stageDays = (work: number, wait: number, crew: number) =>
+  Math.min(LIMITS.days, Math.max(1, Math.ceil((work * BASE_CREW) / crew - 1e-9)) + wait);
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Обсяг роботи етапу, якому людина задала days днів для бригади з crew майстрів. */
+export const workOf = (days: number, wait: number, crew: number) =>
+  round2(((days - wait) * crew) / BASE_CREW);
+
+/** Власні етапи для іншої бригади; обсяг роботи не змінюється, тож туди й назад — без втрат. */
+export function rescale(list: Stage[], from: number, to: number): Stage[] {
+  return list.map((s) => {
+    const wait = Math.min(s.wait ?? 0, s.days - 1);
+    const work = s.work ?? workOf(s.days, wait, from);
+    return { ...s, work, days: stageDays(work, wait, to) };
+  });
+}
 
 /** Новий порожній етап з id, якого ще немає в списку. */
 export function newStage(list: Stage[]): Stage {
@@ -104,7 +138,6 @@ const FLOOR_NORM: Record<string, number> = {
   carpet: NORM.carpet,
   concrete: NORM.microcement,
 };
-const daysFor = (amount: number, perDay: number) => Math.max(1, Math.ceil(amount / perDay));
 
 const m2 = (n: number) => `${String(Math.round(n * 10) / 10).replace(".", ",")} м²`;
 
@@ -117,11 +150,20 @@ function counted(names: string[]) {
   return [...n].map(([name, k]) => (k > 1 ? `${name} ×${k}` : name)).join(", ");
 }
 
-export function buildStages(scene: SavedScene): Stage[] {
+export function buildStages(scene: SavedScene, crew = BASE_CREW): Stage[] {
   const est = estimateScene(scene);
   const stages: Stage[] = [];
-  const add = (id: StageId, title: string, works: string[], days: number) =>
-    stages.push({ id, title, works, days });
+  /** work — днів роботи для бригади з двох; wait — днів на висихання; min — щонайменше днів роботи для двох. */
+  const add = (
+    id: StageId,
+    title: string,
+    works: string[],
+    work: number,
+    { wait = 0, min = 1 }: { wait?: number; min?: number } = {},
+  ) => {
+    const base = round2(Math.max(work, min));
+    stages.push({ id, title, works, days: stageDays(base, wait, crew), work: base, ...(wait > 0 && { wait }) });
+  };
 
   // Площа поверхні з вибраним матеріалом; with — додаткова умова на візерунок.
   const area = (surface: Surface, keep: (room: Room) => boolean = () => true) =>
@@ -146,7 +188,7 @@ export function buildStages(scene: SavedScene): Stage[] {
         : "Зняти старі шпалери й відклеєну фарбу там, де оновлюєте",
       "Вивезти сміття",
     ],
-    daysFor(fullArea, NORM.demolition),
+    fullArea / NORM.demolition,
   );
 
   const objects = scene.objects;
@@ -168,7 +210,8 @@ export function buildStages(scene: SavedScene): Stage[] {
         `Штроби й кабелі до ${points} точок (${what.join(", ")})`,
         "Підрозетники, розподільчі коробки, окремі лінії на кухню й ванну",
       ],
-      Math.max(2, daysFor(points, NORM.points)),
+      points / NORM.points,
+      { min: 2 },
     );
   }
 
@@ -178,7 +221,8 @@ export function buildStages(scene: SavedScene): Stage[] {
       "plumbing-rough",
       "Сантехніка: труби",
       [`Вода й каналізація до приладів: ${counted(wet.map((o) => WET_NAMES[model(o)]))}`, "Перевірити тиском, поки труби відкриті"],
-      Math.max(2, daysFor(wet.length, NORM.fixtures)),
+      wet.length / NORM.fixtures,
+      { min: 2 },
     );
 
   if (fullArea > 0)
@@ -189,7 +233,8 @@ export function buildStages(scene: SavedScene): Stage[] {
         `Напівсуха стяжка: ${m2(fullArea)}`,
         "Ходити можна через 1–2 дні; покриття класти через 2–3 тижні, поки йдуть роботи на стінах",
       ],
-      daysFor(fullArea, NORM.screed) + 1,
+      fullArea / NORM.screed,
+      { wait: 1 },
     );
 
   const leveling = fresh.reduce(
@@ -204,7 +249,8 @@ export function buildStages(scene: SavedScene): Stage[] {
         `Ґрунтовка, штукатурка по маяках і шпаклівка: ${m2(leveling)}`,
         "Шліфування перед оздобленням",
       ],
-      daysFor(leveling, NORM.leveling) + 3, // висихання між шарами
+      leveling / NORM.leveling,
+      { wait: 3 }, // висихання між шарами
     );
 
   const tileWalls = area("tile") + area("wall", (r) => tiled(r, "wall"));
@@ -218,12 +264,13 @@ export function buildStages(scene: SavedScene): Stage[] {
         tileFloor > 0 && `На підлозі: ${m2(tileFloor)} (${named("floor", (r) => tiled(r, "floor"))})`,
         "Затирка швів наступного дня",
       ].filter((w): w is string => !!w),
-      Math.ceil(tileWalls / NORM.tileWall + tileFloor / NORM.tileFloor) + 1,
+      tileWalls / NORM.tileWall + tileFloor / NORM.tileFloor,
+      { wait: 1 }, // затирка наступного дня
     );
 
   const ceiling = area("ceiling");
   if (ceiling > 0)
-    add("ceiling", "Стеля", [`Оздоблення стелі: ${m2(ceiling)}`, "Фарба у два шари з висиханням між ними"], daysFor(ceiling, NORM.ceiling));
+    add("ceiling", "Стеля", [`Оздоблення стелі: ${m2(ceiling)}`, "Фарба у два шари з висиханням між ними"], ceiling / NORM.ceiling);
 
   const papered = (r: Room) => findMaterial(r.surfaces.wall.materialId)?.pattern === "wallpaper";
   const walls = area("wall", (r) => !tiled(r, "wall"));
@@ -240,7 +287,8 @@ export function buildStages(scene: SavedScene): Stage[] {
         )}`,
       ],
       // Фарба у два шари: ще день на висихання.
-      Math.ceil(paper / NORM.wallpaper + (walls - paper) / NORM.paint) + (walls > paper ? 1 : 0),
+      paper / NORM.wallpaper + (walls - paper) / NORM.paint,
+      { wait: walls > paper ? 1 : 0 },
     );
 
   const floor = area("floor", (r) => !tiled(r, "floor"));
@@ -256,7 +304,7 @@ export function buildStages(scene: SavedScene): Stage[] {
       "floor",
       "Підлога",
       [`${m2(floor)}: ${named("floor", (r) => !tiled(r, "floor"))}`, "Підкладка й покриття"],
-      Math.max(1, Math.ceil(floorDays)),
+      floorDays,
     );
 
   const doors = scene.openings.filter((o) => o.kind === "door").length;
@@ -269,7 +317,7 @@ export function buildStages(scene: SavedScene): Stage[] {
         doors > 0 && `Встановити двері: ${doors}`,
         board > 0 && `Плінтус: ${String(Math.round(board * 10) / 10).replace(".", ",")} м`,
       ].filter((w): w is string => !!w),
-      Math.max(1, Math.ceil(doors / NORM.doors + board / NORM.baseboard)),
+      doors / NORM.doors + board / NORM.baseboard,
     );
 
   if (points)
@@ -277,7 +325,7 @@ export function buildStages(scene: SavedScene): Stage[] {
       "electric-finish",
       "Електрика: розетки й світло",
       ["Встановити розетки, вимикачі й світильники", "Перевірити кожну лінію"],
-      daysFor(points, NORM.pointsFinish),
+      points / NORM.pointsFinish,
     );
 
   const devices = objects.filter((o) => WET.has(model(o)) || APPLIANCES.has(model(o)));
@@ -286,7 +334,7 @@ export function buildStages(scene: SavedScene): Stage[] {
       "fixtures",
       "Сантехніка й техніка",
       [`Під'єднати: ${counted(devices.map((o) => o.name.toLocaleLowerCase("uk")))}`],
-      daysFor(devices.length, NORM.fixtures),
+      devices.length / NORM.fixtures,
     );
 
   const furniture = objects.filter(
@@ -297,7 +345,7 @@ export function buildStages(scene: SavedScene): Stage[] {
       "furniture",
       "Меблі й декор",
       [`Зібрати й розставити: ${furniture.length} предм.`],
-      daysFor(furniture.length, NORM.furniture),
+      furniture.length / NORM.furniture,
     );
 
   add("cleaning", "Прибирання", ["Прибрати після ремонту, вимити вікна"], 1);
@@ -365,13 +413,17 @@ function parseStage(raw: unknown): Stage | null {
         .map((w) => w.trim().slice(0, LIMITS.work))
         .slice(0, LIMITS.works)
     : [];
-  return { id: r.id, title, works, days: r.days };
+  const wait = r.wait;
+  const waitOk = typeof wait === "number" && Number.isInteger(wait) && wait > 0 && wait < r.days;
+  const work = r.work;
+  const workOk = typeof work === "number" && Number.isFinite(work) && work > 0 && work <= LIMITS.days * LIMITS.crew;
+  return { id: r.id, title, works, days: r.days, ...(waitOk && { wait }), ...(workOk && { work: round2(work) }) };
 }
 
 /** Перевіряє збережений стан; пошкоджене відкидає. */
 export function parseProgress(raw: unknown): StageProgress {
   if (typeof raw !== "object" || raw === null) return EMPTY_PROGRESS;
-  const r = raw as { start?: unknown; done?: unknown; list?: unknown; weekend?: unknown };
+  const r = raw as { start?: unknown; done?: unknown; list?: unknown; weekend?: unknown; crew?: unknown };
   const start = typeof r.start === "string" && parseDay(r.start) !== null ? r.start : null;
   const done = Array.isArray(r.done)
     ? (r.done.filter((d) => typeof d === "string") as StageId[])
@@ -385,5 +437,9 @@ export function parseProgress(raw: unknown): StageProgress {
       .slice(0, LIMITS.stages);
   }
   const weekend: Weekend = r.weekend === "sat-sun" ? "sat-sun" : "sun";
-  return { start, done, list, weekend };
+  const crew =
+    typeof r.crew === "number" && Number.isInteger(r.crew) && r.crew >= 1 && r.crew <= LIMITS.crew
+      ? r.crew
+      : BASE_CREW;
+  return { start, done, list, weekend, crew };
 }
