@@ -1,28 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import "@fontsource-variable/manrope";
 import { useAuth } from "../store/auth";
 import { NAV } from "../landing/content";
 import type { SectionId } from "../landing/content";
 import Header from "../landing/Header";
 import Hero from "../landing/Hero";
-import StartLink from "../landing/StartLink";
+import {
+  DemoSection,
+  FinalCta,
+  Footer,
+  HowItWorks,
+  Reviews,
+  Showcase,
+} from "../landing/Sections";
 import TemplatesCarousel from "../landing/TemplatesCarousel";
-
-const STEPS = [
-  {
-    title: "Накресліть кімнати",
-    text: "Змініть стіни, додайте інші кімнати, двері та вікна.",
-  },
-  {
-    title: "Розставте меблі",
-    text: "Перетягуйте предмети на плані або в 3D. Редактор покаже, якщо щось заважає.",
-  },
-  {
-    title: "Отримайте кошторис",
-    text: "Виберіть матеріали. Площа, кількість і вартість рахуються одразу.",
-  },
-];
 
 export default function HomePage() {
   const status = useAuth((s) => s.status);
@@ -70,27 +61,8 @@ export default function HomePage() {
       <main>
         <Hero signedIn={signedIn} />
 
-        <section id="about" className="scroll-mt-20 max-w-[1200px] mx-auto px-4 sm:px-8 py-12 lg:py-16">
-          <h2 className="mb-8 text-[24px] sm:text-[28px] font-bold">
-            Як це працює
-          </h2>
-          <ol className="grid gap-8 md:grid-cols-3">
-            {STEPS.map((s, i) => (
-              <li key={s.title}>
-                <span
-                  aria-hidden
-                  className="mb-4 size-9 grid place-items-center rounded-full bg-accent-soft text-[15px] font-semibold text-accent-strong"
-                >
-                  {i + 1}
-                </span>
-                <h3 className="mb-1.5 text-[17px] font-semibold">{s.title}</h3>
-                <p className="text-[15px] leading-relaxed text-ink-2">
-                  {s.text}
-                </p>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <HowItWorks />
+        <DemoSection />
 
         <section
           id="templates"
@@ -111,24 +83,12 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="bg-accent-soft">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <h2 className="text-[22px] sm:text-[26px] font-bold">
-              Почніть із порожньої кімнати або готового шаблону
-            </h2>
-            <StartLink signedIn={signedIn} size="sm" />
-          </div>
-        </section>
+        <Showcase />
+        <Reviews />
+        <FinalCta signedIn={signedIn} onNavigate={navigate} />
       </main>
 
-      <footer
-        className="max-w-[1200px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] text-ink-2"
-      >
-        <span>RoomPlan AI — дипломний проєкт. Розрахунки орієнтовні.</span>
-        <Link to="/help" className="text-accent-strong underline">
-          Довідка
-        </Link>
-      </footer>
+      <Footer onNavigate={navigate} />
     </div>
   );
 }

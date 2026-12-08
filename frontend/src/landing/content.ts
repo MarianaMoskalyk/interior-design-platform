@@ -1,5 +1,14 @@
 // Тексти й медіа головної сторінки: щоб змінити фото чи відео, досить цього файлу.
-import { Box, Calculator, Footprints, ListChecks, Palette, Sparkles } from "lucide-react";
+import {
+  Box,
+  Calculator,
+  Footprints,
+  ListChecks,
+  Palette,
+  PencilRuler,
+  Sofa,
+  Sparkles,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import livingRoom from "../assets/landing/living-room.webp";
 import plan2d from "../assets/landing/plan-2d.webp";
@@ -33,4 +42,57 @@ export const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: ListChecks, title: "Етапи ремонту", text: "Плануйте кожен етап" },
   { icon: Footprints, title: "3D-тур", text: "Прогуляйтесь по проєкту" },
   { icon: Sparkles, title: "AI Поради", text: "Отримайте розумні рекомендації" },
+];
+
+/** «Як це працює»: чотири кроки від креслення до графіка ремонту. */
+export const STEPS: { icon: LucideIcon; title: string; text: string }[] = [
+  {
+    icon: PencilRuler,
+    title: "Накресліть кімнати",
+    text: "Почніть із шаблону або порожньої кімнати. Змініть стіни, додайте двері та вікна.",
+  },
+  {
+    icon: Sofa,
+    title: "Розставте меблі",
+    text: "Перетягуйте предмети на плані або в 3D. Редактор підкаже, якщо щось заважає.",
+  },
+  {
+    icon: Palette,
+    title: "Виберіть матеріали",
+    text: "Фарба, шпалери, плитка, ламінат: колір і ціна видно одразу на моделі.",
+  },
+  {
+    icon: ListChecks,
+    title: "Отримайте кошторис і графік",
+    text: "Площа, кількість і вартість матеріалів, а також етапи ремонту з датами.",
+  },
+];
+
+/** Що показує демо-відео. */
+export const DEMO_POINTS = [
+  "Креслення квартири з шаблону",
+  "Розстановка меблів у 2D та 3D",
+  "Кошторис і графік ремонту",
+];
+
+/**
+ * Відгуки. Зараз це приклади — замініть їх відгуками справжніх користувачів
+ * (ім’я, хто вони, текст); кількість карток може бути будь-якою.
+ */
+export const REVIEWS: { name: string; role: string; text: string }[] = [
+  {
+    name: "Олена",
+    role: "ремонт двокімнатної квартири",
+    text: "Нарешті побачила, як стане диван, ще до покупки. А кошторис допоміг не переплатити за ламінат.",
+  },
+  {
+    name: "Андрій",
+    role: "майстер з оздоблення",
+    text: "Показую клієнтам план у 3D і відразу кажу, скільки потрібно матеріалів. Графік етапів економить час на узгодження.",
+  },
+  {
+    name: "Ірина",
+    role: "студентка-дизайнерка",
+    text: "Зручно пробувати різні кольори стін і підлоги: зміни видно одразу, а ціни рахуються самі.",
+  },
 ];

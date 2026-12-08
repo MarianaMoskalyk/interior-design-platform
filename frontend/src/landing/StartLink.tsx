@@ -8,9 +8,12 @@ import { ArrowRight } from "lucide-react";
 export default function StartLink({
   signedIn,
   size = "lg",
+  light = false,
 }: {
   signedIn: boolean | null;
   size?: "sm" | "lg";
+  /** Біла кнопка для темного фону. */
+  light?: boolean;
 }) {
   const box =
     size === "lg" ? "h-14 px-7 text-[16px] gap-3" : "h-11 px-5 text-[14px] gap-2";
@@ -18,7 +21,7 @@ export default function StartLink({
     <Link
       to={signedIn ? "/planner" : "/login"}
       state={signedIn ? undefined : { mode: "register", from: "/planner" }}
-      className={`group inline-flex items-center justify-center rounded-full bg-lp-accent text-white font-semibold whitespace-nowrap shadow-lp-sm transition duration-200 hover:bg-lp-accent-strong hover:-translate-y-0.5 hover:shadow-lp motion-reduce:hover:translate-y-0 ${box}`}
+      className={`group inline-flex items-center justify-center rounded-full font-semibold whitespace-nowrap shadow-lp-sm transition duration-200 ${light ? "bg-white text-lp-heading hover:bg-lp-bg" : "bg-lp-accent text-white hover:bg-lp-accent-strong"} hover:-translate-y-0.5 hover:shadow-lp motion-reduce:hover:translate-y-0 ${box}`}
     >
       Почати планування
       <ArrowRight
