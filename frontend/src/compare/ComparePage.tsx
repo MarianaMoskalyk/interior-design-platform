@@ -67,7 +67,7 @@ export default function ComparePage() {
     navigate(`/compare/${encodeURIComponent(x ?? "")}/${encodeURIComponent(y ?? "")}`);
 
   const result = useMemo(
-    () => (left?.scene && right?.scene ? compareProjects(left.scene, right.scene) : null),
+    () => (left?.scene && right?.scene ? compareProjects(left.scene, right.scene, left.stages, right.stages) : null),
     [left, right],
   );
 

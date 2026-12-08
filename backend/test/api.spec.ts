@@ -382,7 +382,7 @@ describe('етапи ремонту', () => {
   it('зберігає дату й виконані етапи окремо від сцени', async () => {
     const { id, updated_at } = await createProject();
     const url = `/api/projects/${id}/stages`;
-    const stages = { start: '2026-12-14', done: ['prep', 'electric-rough'] };
+    const stages = { start: '2026-12-14', done: ['prep', 'electric-rough'], list: null, weekend: 'sun' };
     expect((await http().get(`/api/projects/${id}`)).body.stages).toBeNull();
     const saved = await http().put(url).send({ ...stages, done: [...stages.done, 'prep'] }).expect(200);
     expect(saved.body).toEqual(stages);
@@ -402,6 +402,43 @@ describe('етапи ремонту', () => {
     ])
       await http().put(url).send(bad).expect(400);
     await anonymous().put(url).send(stages).expect(401);
+  });
+
+  it('зберігає власні етапи й вихідні', async () => {
+    const { id } = await createProject();
+    const url = `/api/projects/${id}/stages`;
+    const list = [
+      { id: 'prep', title: '  Демонтаж   старого ', works: ['Зняти плитку', ' '], days: 3 },
+      { id: 'custom-1', title: 'Вікна', works: [], days: 2 },
+    ];
+    const saved = await http()
+      .put(url)
+      .send({ start: null, done: ['custom-1'], list, weekend: 'sat-sun' })
+      .expect(200);
+    expect(saved.body).toEqual({
+      start: null,
+      done: ['custom-1'],
+      list: [
+        { id: 'prep', title: 'Демонтаж старого', works: ['Зняти плитку'], days: 3 },
+        list[1],
+      ],
+      weekend: 'sat-sun',
+    });
+    expect((await http().get(`/api/projects/${id}`)).body.stages).toEqual(saved.body);
+    const stage = list[1];
+    for (const bad of [
+      { list: 'prep' },
+      { list: [{ ...stage, days: 0 }] },
+      { list: [{ ...stage, days: 1.5 }] },
+      { list: [{ ...stage, title: '' }] },
+      { list: [{ ...stage, id: 'Вікна' }] },
+      { list: [{ ...stage, works: ['x'.repeat(201)] }] },
+      { list: [{ ...stage, color: 'red' }] },
+      { list: [stage, stage] },
+      { list: Array.from({ length: 41 }, (_, i) => ({ ...stage, id: `s-${i}` })) },
+      { weekend: 'mon' },
+    ])
+      await http().put(url).send(bad).expect(400);
   });
 });
 

@@ -4,7 +4,8 @@ import type { SavedScene } from "../api/projectData";
 import { SURFACES } from "../calc/estimate";
 import { SURFACE_LABELS } from "../editor/catalogData";
 import { buildEstimate } from "../estimate/estimateList";
-import { buildStages } from "../stages/stages";
+import { EMPTY_PROGRESS, stagesOf } from "../stages/stages";
+import type { StageProgress } from "../stages/stages";
 
 export type Better = "a" | "b" | null;
 
@@ -33,9 +34,9 @@ export interface Comparison {
 
 const lower = (a: number, b: number): Better => (a === b ? null : a < b ? "a" : "b");
 
-function summary(scene: SavedScene) {
+function summary(scene: SavedScene, progress: StageProgress) {
   const e = buildEstimate(scene);
-  const days = buildStages(scene).reduce((n, s) => n + s.days, 0);
+  const days = stagesOf(scene, progress).reduce((n, s) => n + s.days, 0);
   const counts = new Map<string, number>();
   for (const i of [...e.items, ...e.openings]) counts.set(i.name, (counts.get(i.name) ?? 0) + i.count);
   // Матеріал кожної поверхні: «Ламінат», а якщо кімнати різні — усі через кому.
@@ -60,9 +61,15 @@ function summary(scene: SavedScene) {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-export function compareProjects(a: SavedScene, b: SavedScene): Comparison {
-  const x = summary(a);
-  const y = summary(b);
+/** Тривалість ремонту — з етапів, які людина змінила, або з шаблону. */
+export function compareProjects(
+  a: SavedScene,
+  b: SavedScene,
+  pa: StageProgress = EMPTY_PROGRESS,
+  pb: StageProgress = EMPTY_PROGRESS,
+): Comparison {
+  const x = summary(a, pa);
+  const y = summary(b, pb);
   const metrics: MetricRow[] = [
     { label: "Площа підлоги", a: round(x.area), b: round(y.area), unit: "м²", better: null },
     { label: "Кімнат", a: x.rooms, b: y.rooms, unit: "", better: null },

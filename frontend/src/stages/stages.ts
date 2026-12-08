@@ -1,5 +1,6 @@
 // Етапи ремонту: порядок робіт, тривалість і дати з даних проєкту.
-// Норми виробітку — орієнтовні, для однієї бригади.
+// Шаблон складаємо з проєкту за нормами виробітку бригади з двох майстрів;
+// далі людина може змінити будь-який етап, додати свій чи прибрати зайвий.
 import type { SavedScene } from "../api/projectData";
 import type { Surface } from "../calc/estimate";
 import { isLamp } from "../drawings/sheets";
@@ -7,20 +8,8 @@ import { estimateScene, findMaterial } from "../editor/useEstimate";
 import { modelOf } from "../store/catalog";
 import type { Room } from "../store/roomStore";
 
-export type StageId =
-  | "prep"
-  | "electric-rough"
-  | "plumbing-rough"
-  | "leveling"
-  | "tile"
-  | "ceiling"
-  | "walls"
-  | "floor"
-  | "doors"
-  | "electric-finish"
-  | "fixtures"
-  | "furniture"
-  | "cleaning";
+/** Етапи шаблону мають сталі id, власні — «custom-…». */
+export type StageId = string;
 
 export interface Stage {
   id: StageId;
@@ -31,14 +20,44 @@ export interface Stage {
   days: number;
 }
 
+/** Вихідні: лише неділя чи субота й неділя. */
+export type Weekend = "sun" | "sat-sun";
+
 /** Що користувач зберігає про етапи. */
 export interface StageProgress {
   /** Дата початку ремонту, «2026-12-14»; null — не задано. */
   start: string | null;
   done: StageId[];
+  /** Етапи, змінені вручну; null — шаблон із проєкту. */
+  list: Stage[] | null;
+  weekend: Weekend;
 }
 
-export const EMPTY_PROGRESS: StageProgress = { start: null, done: [] };
+export const EMPTY_PROGRESS: StageProgress = { start: null, done: [], list: null, weekend: "sun" };
+
+export const LIMITS = { stages: 40, title: 80, works: 15, work: 200, days: 365 };
+
+/** Етапи проєкту: змінені вручну або шаблон. */
+export const stagesOf = (scene: SavedScene, progress: StageProgress) =>
+  progress.list ?? buildStages(scene);
+
+/** Новий порожній етап з id, якого ще немає в списку. */
+export function newStage(list: Stage[]): Stage {
+  const taken = new Set(list.map((s) => s.id));
+  let n = 1;
+  while (taken.has(`custom-${n}`)) n++;
+  return { id: `custom-${n}`, title: "Новий етап", works: [], days: 1 };
+}
+
+/** Переставляє етап на крок вгору (-1) чи вниз (1). */
+export function moveStage(list: Stage[], id: StageId, step: -1 | 1): Stage[] {
+  const i = list.findIndex((s) => s.id === id);
+  const j = i + step;
+  if (i < 0 || j < 0 || j >= list.length) return list;
+  const next = [...list];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
 
 const WET = new Set(["kitchen-sink", "bathtub", "shower", "toilet", "washbasin", "washer", "boiler"]);
 const APPLIANCES = new Set(["stove", "fridge"]);
@@ -52,19 +71,38 @@ const WET_NAMES: Record<string, string> = {
   boiler: "бойлер",
 };
 
-/** Скільки м² чи штук за день; округлюємо вгору, щонайменше день. */
+/**
+ * Скільки м², метрів чи штук бригада з двох майстрів робить за день.
+ * Орієнтир — середні норми виробітку з прайсів київських бригад.
+ */
 const NORM = {
-  demolition: 15,
-  leveling: 25,
-  tile: 5,
-  ceiling: 25,
-  walls: 30,
-  floor: 20,
-  points: 12,
-  pointsFinish: 25,
-  doors: 3,
-  fixtures: 4,
+  demolition: 12,
+  screed: 40,
+  /** Штукатурка й шпаклівка в кілька шарів. */
+  leveling: 12,
+  tileWall: 4,
+  tileFloor: 7,
+  /** Фарбування стелі у два шари. */
+  ceiling: 20,
+  paint: 25,
+  wallpaper: 20,
+  laminate: 20,
+  parquet: 10,
+  carpet: 30,
+  microcement: 6,
+  points: 8,
+  pointsFinish: 20,
+  doors: 2,
+  baseboard: 40,
+  fixtures: 3,
   furniture: 8,
+};
+/** Підлога за візерунком матеріалу. */
+const FLOOR_NORM: Record<string, number> = {
+  planks: NORM.laminate,
+  parquet: NORM.parquet,
+  carpet: NORM.carpet,
+  concrete: NORM.microcement,
 };
 const daysFor = (amount: number, perDay: number) => Math.max(1, Math.ceil(amount / perDay));
 
@@ -126,8 +164,11 @@ export function buildStages(scene: SavedScene): Stage[] {
     add(
       "electric-rough",
       "Електрика: кабелі",
-      [`Штроби й кабелі до ${points} точок (${what.join(", ")})`, "Підрозетники й розподільчі коробки"],
-      daysFor(points, NORM.points),
+      [
+        `Штроби й кабелі до ${points} точок (${what.join(", ")})`,
+        "Підрозетники, розподільчі коробки, окремі лінії на кухню й ванну",
+      ],
+      Math.max(2, daysFor(points, NORM.points)),
     );
   }
 
@@ -137,7 +178,18 @@ export function buildStages(scene: SavedScene): Stage[] {
       "plumbing-rough",
       "Сантехніка: труби",
       [`Вода й каналізація до приладів: ${counted(wet.map((o) => WET_NAMES[model(o)]))}`, "Перевірити тиском, поки труби відкриті"],
-      daysFor(wet.length, NORM.fixtures),
+      Math.max(2, daysFor(wet.length, NORM.fixtures)),
+    );
+
+  if (fullArea > 0)
+    add(
+      "screed",
+      "Стяжка підлоги",
+      [
+        `Напівсуха стяжка: ${m2(fullArea)}`,
+        "Ходити можна через 1–2 дні; покриття класти через 2–3 тижні, поки йдуть роботи на стінах",
+      ],
+      daysFor(fullArea, NORM.screed) + 1,
     );
 
   const leveling = fresh.reduce(
@@ -148,8 +200,11 @@ export function buildStages(scene: SavedScene): Stage[] {
     add(
       "leveling",
       "Вирівнювання стін і стелі",
-      [`Ґрунтовка й шпаклівка: ${m2(leveling)}`, "Шліфування перед оздобленням"],
-      daysFor(leveling, NORM.leveling) + 2, // ще два дні на висихання
+      [
+        `Ґрунтовка, штукатурка по маяках і шпаклівка: ${m2(leveling)}`,
+        "Шліфування перед оздобленням",
+      ],
+      daysFor(leveling, NORM.leveling) + 3, // висихання між шарами
     );
 
   const tileWalls = area("tile") + area("wall", (r) => tiled(r, "wall"));
@@ -161,16 +216,18 @@ export function buildStages(scene: SavedScene): Stage[] {
       [
         tileWalls > 0 && `На стінах: ${m2(tileWalls)}`,
         tileFloor > 0 && `На підлозі: ${m2(tileFloor)} (${named("floor", (r) => tiled(r, "floor"))})`,
-        "Затирка швів",
+        "Затирка швів наступного дня",
       ].filter((w): w is string => !!w),
-      daysFor(tileWalls + tileFloor, NORM.tile),
+      Math.ceil(tileWalls / NORM.tileWall + tileFloor / NORM.tileFloor) + 1,
     );
 
   const ceiling = area("ceiling");
   if (ceiling > 0)
-    add("ceiling", "Стеля", [`Оздоблення стелі: ${m2(ceiling)}`], daysFor(ceiling, NORM.ceiling));
+    add("ceiling", "Стеля", [`Оздоблення стелі: ${m2(ceiling)}`, "Фарба у два шари з висиханням між ними"], daysFor(ceiling, NORM.ceiling));
 
+  const papered = (r: Room) => findMaterial(r.surfaces.wall.materialId)?.pattern === "wallpaper";
   const walls = area("wall", (r) => !tiled(r, "wall"));
+  const paper = area("wall", papered);
   if (walls > 0)
     add(
       "walls",
@@ -182,16 +239,24 @@ export function buildStages(scene: SavedScene): Stage[] {
             .map(({ room }) => findMaterial(room.surfaces.wall.materialId)!.name.toLocaleLowerCase("uk")),
         )}`,
       ],
-      daysFor(walls, NORM.walls),
+      // Фарба у два шари: ще день на висихання.
+      Math.ceil(paper / NORM.wallpaper + (walls - paper) / NORM.paint) + (walls > paper ? 1 : 0),
     );
 
   const floor = area("floor", (r) => !tiled(r, "floor"));
+  // Кожне покриття — своя норма: паркет удвічі довше за ламінат.
+  const floorDays = est.rooms.reduce((sum, { room, estimate }) => {
+    const m = findMaterial(room.surfaces.floor.materialId);
+    const s = estimate.surfaces.floor;
+    if (!m || !s.included || m.pattern === "tile") return sum;
+    return sum + s.area / (FLOOR_NORM[m.pattern] ?? NORM.laminate);
+  }, 0);
   if (floor > 0)
     add(
       "floor",
       "Підлога",
-      [`${m2(floor)}: ${named("floor", (r) => !tiled(r, "floor"))}`],
-      daysFor(floor, NORM.floor),
+      [`${m2(floor)}: ${named("floor", (r) => !tiled(r, "floor"))}`, "Підкладка й покриття"],
+      Math.max(1, Math.ceil(floorDays)),
     );
 
   const doors = scene.openings.filter((o) => o.kind === "door").length;
@@ -204,7 +269,7 @@ export function buildStages(scene: SavedScene): Stage[] {
         doors > 0 && `Встановити двері: ${doors}`,
         board > 0 && `Плінтус: ${String(Math.round(board * 10) / 10).replace(".", ",")} м`,
       ].filter((w): w is string => !!w),
-      daysFor(doors, NORM.doors),
+      Math.max(1, Math.ceil(doors / NORM.doors + board / NORM.baseboard)),
     );
 
   if (points)
@@ -250,8 +315,14 @@ export function parseDay(text: string | null): number | null {
 
 export const formatDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-/** Наступний робочий день (неділя — вихідний). */
-const workday = (t: number) => (new Date(t).getUTCDay() === 0 ? t + DAY : t);
+/** Найближчий робочий день, починаючи з t. */
+function workday(t: number, weekend: Weekend) {
+  for (;;) {
+    const d = new Date(t).getUTCDay();
+    if (d !== 0 && !(d === 6 && weekend === "sat-sun")) return t;
+    t += DAY;
+  }
+}
 
 export interface ScheduledStage extends Stage {
   /** Перший і останній робочий день; null — дату початку не задано. */
@@ -260,17 +331,18 @@ export interface ScheduledStage extends Stage {
   done: boolean;
 }
 
-/** Розклад: етапи йдуть один за одним, неділі пропускаємо. */
-export function schedule(stages: Stage[], progress: StageProgress) {
+/** Розклад: етапи йдуть один за одним, вихідні пропускаємо. */
+export function schedule(stages: Stage[], progress: Pick<StageProgress, "start" | "done"> & { weekend?: Weekend }) {
+  const weekend = progress.weekend ?? "sun";
   let day = parseDay(progress.start);
-  if (day !== null) day = workday(day);
+  if (day !== null) day = workday(day, weekend);
   const done = new Set(progress.done);
   const rows: ScheduledStage[] = stages.map((s) => {
     if (day === null) return { ...s, from: null, to: null, done: done.has(s.id) };
     const from = day;
     let to = from;
-    for (let left = s.days - 1; left > 0; left--) to = workday(to + DAY);
-    day = workday(to + DAY);
+    for (let left = s.days - 1; left > 0; left--) to = workday(to + DAY, weekend);
+    day = workday(to + DAY, weekend);
     return { ...s, from, to, done: done.has(s.id) };
   });
   const total = stages.reduce((n, s) => n + s.days, 0);
@@ -278,13 +350,40 @@ export function schedule(stages: Stage[], progress: StageProgress) {
   return { rows, total, finished, end: rows.at(-1)?.to ?? null };
 }
 
-/** Перевіряє збережений стан; невідомі етапи відкидає. */
+const ID = /^[a-z0-9-]{1,40}$/;
+
+/** Один етап зі збереженого списку; пошкоджений — null. */
+function parseStage(raw: unknown): Stage | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const title = typeof r.title === "string" ? r.title.trim().slice(0, LIMITS.title) : "";
+  if (typeof r.id !== "string" || !ID.test(r.id) || !title) return null;
+  if (typeof r.days !== "number" || !Number.isInteger(r.days) || r.days < 1 || r.days > LIMITS.days) return null;
+  const works = Array.isArray(r.works)
+    ? r.works
+        .filter((w): w is string => typeof w === "string" && !!w.trim())
+        .map((w) => w.trim().slice(0, LIMITS.work))
+        .slice(0, LIMITS.works)
+    : [];
+  return { id: r.id, title, works, days: r.days };
+}
+
+/** Перевіряє збережений стан; пошкоджене відкидає. */
 export function parseProgress(raw: unknown): StageProgress {
   if (typeof raw !== "object" || raw === null) return EMPTY_PROGRESS;
-  const r = raw as { start?: unknown; done?: unknown };
+  const r = raw as { start?: unknown; done?: unknown; list?: unknown; weekend?: unknown };
   const start = typeof r.start === "string" && parseDay(r.start) !== null ? r.start : null;
   const done = Array.isArray(r.done)
     ? (r.done.filter((d) => typeof d === "string") as StageId[])
     : [];
-  return { start, done };
+  let list: Stage[] | null = null;
+  if (Array.isArray(r.list)) {
+    const seen = new Set<string>();
+    list = r.list
+      .map(parseStage)
+      .filter((s): s is Stage => !!s && !seen.has(s.id) && !!seen.add(s.id))
+      .slice(0, LIMITS.stages);
+  }
+  const weekend: Weekend = r.weekend === "sat-sun" ? "sat-sun" : "sun";
+  return { start, done, list, weekend };
 }

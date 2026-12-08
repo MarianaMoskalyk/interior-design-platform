@@ -3,7 +3,7 @@ import { parseProject } from "../api/projectData";
 import type { SavedScene } from "../api/projectData";
 import type { SceneObject } from "../editor/geometry";
 import { TEMPLATES } from "../projects/templates";
-import { buildStages, parseProgress, schedule } from "./stages";
+import { EMPTY_PROGRESS, buildStages, moveStage, newStage, parseProgress, schedule, stagesOf } from "./stages";
 import type { Stage } from "./stages";
 
 const scene = (id: string): SavedScene =>
@@ -63,7 +63,52 @@ describe("етапи ремонту", () => {
   });
 
   it("зіпсований стан дає порожній", () => {
-    expect(parseProgress({ start: "14.12.2026", done: ["prep", 5] })).toEqual({ start: null, done: ["prep"] });
-    expect(parseProgress(undefined)).toEqual({ start: null, done: [] });
+    expect(parseProgress({ start: "14.12.2026", done: ["prep", 5] })).toEqual({ ...EMPTY_PROGRESS, done: ["prep"] });
+    expect(parseProgress(undefined)).toEqual(EMPTY_PROGRESS);
+  });
+
+  it("новий ремонт: стяжка й висихання, паркет довше за ламінат", () => {
+    const s = scene("studio");
+    s.rooms[0].renovation = "new";
+    const stages = buildStages(s);
+    const ids = stages.map((x) => x.id);
+    expect(ids.indexOf("screed")).toBeGreaterThan(ids.indexOf("prep"));
+    expect(ids.indexOf("screed")).toBeLessThan(ids.indexOf("floor"));
+    const floorDays = (material: string) => {
+      s.rooms[0].surfaces.floor.materialId = material;
+      return buildStages(s).find((x) => x.id === "floor")!.days;
+    };
+    expect(floorDays("parquet")).toBeGreaterThan(floorDays("laminate"));
+  });
+
+  it("субота теж вихідний, якщо так вибрано", () => {
+    const stages: Stage[] = [{ id: "prep", title: "", works: [], days: 6 }];
+    // 2026-12-14 — понеділок: п’ять днів до п’ятниці, шостий — наступного понеділка.
+    const plan = schedule(stages, { start: "2026-12-14", done: [], weekend: "sat-sun" });
+    expect(new Date(plan.end!).toISOString().slice(0, 10)).toBe("2026-12-21");
+  });
+
+  it("власні етапи замість шаблону: додати, переставити, зберегти", () => {
+    const s = scene("studio");
+    const template = buildStages(s);
+    const extra = newStage(template);
+    expect(extra.id).toBe("custom-1");
+    expect(newStage([...template, extra]).id).toBe("custom-2");
+    const list = moveStage([...template, extra], extra.id, -1);
+    expect(list.at(-2)!.id).toBe("custom-1");
+    expect(moveStage(list, list[0].id, -1)).toBe(list);
+    const progress = parseProgress({ start: null, done: [], list, weekend: "sat-sun" });
+    expect(stagesOf(s, progress).map((x) => x.id)).toEqual(list.map((x) => x.id));
+    expect(stagesOf(s, EMPTY_PROGRESS)).toEqual(template);
+  });
+
+  it("пошкоджені власні етапи відкидає", () => {
+    const ok = { id: "custom-1", title: " Вікна ", works: ["Замір", "", 5], days: 2 };
+    const p = parseProgress({
+      list: [ok, { ...ok }, { ...ok, id: "x", days: 0 }, { ...ok, id: "y", title: "" }, { id: "Z", title: "a", days: 1 }],
+      weekend: "mon",
+    });
+    expect(p.list).toEqual([{ id: "custom-1", title: "Вікна", works: ["Замір"], days: 2 }]);
+    expect(p.weekend).toBe("sun");
   });
 });
