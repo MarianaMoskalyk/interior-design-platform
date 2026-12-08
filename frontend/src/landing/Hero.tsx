@@ -19,7 +19,7 @@ export default function Hero({ signedIn }: { signedIn: boolean | null }) {
       aria-labelledby="hero-title"
       className="relative isolate -mt-[72px] pt-[72px] overflow-hidden bg-gradient-to-b from-lp-bg to-lp-bg-2"
     >
-      {/* Фото праворуч, ліворуч воно розчиняється у фоні, щоб текст лишався контрастним. */}
+      {/* Фото на всю ширину; легка пелена лише під текстом, щоб він лишався контрастним. */}
       <img
         src={HERO_PHOTO.src}
         width={HERO_PHOTO.width}
@@ -31,7 +31,7 @@ export default function Hero({ signedIn }: { signedIn: boolean | null }) {
       />
       <div
         aria-hidden
-        className="absolute inset-0 -z-10 bg-gradient-to-b from-lp-bg from-10% via-lp-bg/75 via-45% to-lp-bg/20 lg:bg-gradient-to-r lg:from-lp-bg lg:from-15% lg:via-lp-bg/55 lg:via-38% lg:to-transparent lg:to-58%"
+        className="absolute inset-0 -z-10 bg-gradient-to-b from-lp-bg from-10% via-lp-bg/75 via-45% to-lp-bg/20 lg:bg-gradient-to-r lg:from-lp-bg/35 lg:from-0% lg:via-lp-bg/50 lg:via-30% lg:to-transparent lg:to-55%"
       />
 
       <div className="max-w-[1240px] mx-auto px-4 sm:px-8 pt-8 lg:pt-14 pb-8 lg:pb-12">
