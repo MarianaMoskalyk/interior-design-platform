@@ -121,7 +121,7 @@ describe("дах", () => {
     const e = buildEstimate(back);
     const row = e.materials.find((m) => m.surface === "roof")!;
     expect(row).toMatchObject({ room: "Дах", material: "Металочерепиця", unit: "м²" });
-    expect(row.cost).toBe(row.quantity! * 380);
+    expect(row.cost).toBe(row.quantity! * 390);
     expect(e.rooms.at(-1)!.name).toBe("Дах");
     // Покрівля без даху — дані пошкоджено.
     delete input.scene_data.roof;

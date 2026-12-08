@@ -78,22 +78,25 @@ const material = (
   texture_url: `procedural://${pattern}?colors=${colors}`,
 });
 
+// Ціни, грн за одиницю, — середні роздрібні в Україні на кінець 2026 року
+// (Епіцентр, Rozetka, Prom, Agromat, сайти виробників). Адміністратор
+// змінює їх у розділі «Матеріали», а в проєкті можна задати власну ціну.
 export const MATERIALS = [
-  material('laminate', 'Ламінат', 'floor', 'pack', 2.2, 836, 'planks', 'c9a479,a77f58,d8c4a6,8d8378'),
-  material('parquet', 'Паркет дубовий', 'floor', 'm2', 1, 1250, 'parquet', 'b07f4f,8a5f3c,cfa776'),
-  material('floor-tile', 'Керамограніт', 'floor', 'm2', 1, 890, 'tile', 'a9adb3,d8d4cc,6b6e75'),
+  material('laminate', 'Ламінат', 'floor', 'pack', 2.2, 1190, 'planks', 'c9a479,a77f58,d8c4a6,8d8378'),
+  material('parquet', 'Паркет дубовий', 'floor', 'm2', 1, 2200, 'parquet', 'b07f4f,8a5f3c,cfa776'),
+  material('floor-tile', 'Керамограніт', 'floor', 'm2', 1, 720, 'tile', 'a9adb3,d8d4cc,6b6e75'),
   material('carpet', 'Ковролін', 'floor', 'm2', 1, 420, 'carpet', 'bfc3cb,b9a88f,8b93a8'),
   material('microcement', 'Мікроцемент', 'floor', 'm2', 1, null, 'concrete', 'b5b3ae,8f8e8b'),
   material('wall-paint', 'Фарба для стін', 'wall', 'liter', 10, 310, 'plain', 'f1ece2,ffffff,cfd8d2,d5cfe8,e9d3c4'),
-  material('wallpaper', 'Шпалери флізелінові', 'wall', 'roll', 5.3, 620, 'wallpaper', 'd8cfe6,e6dccb,c8d6d0'),
+  material('wallpaper', 'Шпалери флізелінові', 'wall', 'roll', 10, 480, 'wallpaper', 'd8cfe6,e6dccb,c8d6d0'),
   material('wall-tile', 'Плитка керамічна', 'wall', 'm2', 1, 540, 'tile', 'e4eaec,c3d3d6,e9dfd2'),
   material('ceiling-paint', 'Фарба для стелі', 'ceiling', 'liter', 10, 285, 'plain', 'fafafa,f3efe6'),
   material('ceiling-panel', 'Стельові плити', 'ceiling', 'pack', 2, 260, 'tile', 'f0f0f0,e5e2db'),
   // У плінтуса покриття — довжина однієї планки в метрах.
-  material('baseboard-mdf', 'Плінтус МДФ', 'baseboard', 'piece', 2.5, 185, 'plain', 'ffffff,e9e4da,8a6a4c'),
+  material('baseboard-mdf', 'Плінтус МДФ', 'baseboard', 'piece', 2.4, 270, 'plain', 'ffffff,e9e4da,8a6a4c'),
   material('baseboard-pvc', 'Плінтус ПВХ', 'baseboard', 'piece', 2.5, 95, 'plain', 'f5f5f5,c9b08f,6f6a64'),
   // Підготовка під оздоблення: покриття — на один шар.
-  material('primer-deep', 'Ґрунтовка глибокого проникнення', 'primer', 'liter', 10, 58, 'plain', 'e9e7e1'),
+  material('primer-deep', 'Ґрунтовка глибокого проникнення', 'primer', 'liter', 10, 60, 'plain', 'e9e7e1'),
   material('primer-contact', 'Ґрунтовка адгезійна (бетонконтакт)', 'primer', 'liter', 4, 95, 'plain', 'efcdc6'),
   material('putty-start', 'Шпаклівка стартова, мішок 25 кг', 'putty', 'pack', 12, 330, 'plain', 'dcd9d2'),
   material('putty-finish', 'Шпаклівка фінішна, мішок 20 кг', 'putty', 'pack', 20, 430, 'plain', 'f4f3ef'),
@@ -101,7 +104,7 @@ export const MATERIALS = [
   material('tile-wall', 'Плитка настінна 20×30', 'tile', 'm2', 1, 480, 'tile', 'eef1f2,d9e4e8,efe6da'),
   material('tile-metro', 'Плитка «кабанчик» 10×20', 'tile', 'm2', 1, 620, 'tile', 'f7f7f5,cfd9d4,2f3a45'),
   material('tile-mosaic', 'Мозаїка скляна', 'tile', 'm2', 1, 1150, 'tile', '7fb0c2,d6c8b4,9aa5a0'),
-  material('roof-metal', 'Металочерепиця', 'roof', 'm2', 1, 380, 'tile', '7a2e2a,4a4f57,5b3a29'),
-  material('roof-shingle', 'Бітумна черепиця, упаковка 3 м²', 'roof', 'pack', 3, 690, 'tile', '6b4b3a,3f4a55,7c3b33'),
+  material('roof-metal', 'Металочерепиця', 'roof', 'm2', 1, 390, 'tile', '7a2e2a,4a4f57,5b3a29'),
+  material('roof-shingle', 'Бітумна черепиця, упаковка 3 м²', 'roof', 'pack', 3, 1050, 'tile', '6b4b3a,3f4a55,7c3b33'),
   material('roof-membrane', 'Покрівельна мембрана ПВХ', 'roof', 'm2', 1, 290, 'plain', '9aa0a6,d9dcdf'),
 ];

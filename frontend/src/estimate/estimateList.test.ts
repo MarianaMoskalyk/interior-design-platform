@@ -13,11 +13,11 @@ describe("buildEstimate", () => {
     expect(e.materials.map((m) => [m.surface, m.quantity, m.cost])).toEqual([
       ["wall", 7, 2170],
       ["ceiling", 4, 1140],
-      ["floor", 18, 15048],
-      // 24 м − 0,9 м дверей = 23,1 м; × 1,1 / 2,5 м → 11 планок × 185
-      ["baseboard", 11, 2035],
+      ["floor", 18, 21420],
+      // 24 м − 0,9 м дверей = 23,1 м; × 1,1 / 2,4 м → 11 планок × 270
+      ["baseboard", 11, 2970],
     ]);
-    expect(e.total).toBe(20393);
+    expect(e.total).toBe(27700);
     expect(totalLabel(e)).toBe("Разом");
   });
 
@@ -43,7 +43,7 @@ describe("buildEstimate", () => {
     s.rooms[0].surfaces.baseboard.materialId = null;
     const e = buildEstimate(s);
     expect(e.materials.map((m) => m.surface)).not.toContain("baseboard");
-    expect(e).toMatchObject({ total: 18358, hasMissing: false });
+    expect(e).toMatchObject({ total: 24730, hasMissing: false });
   });
 
   it("без матеріалів сума неповна", () => {
@@ -58,7 +58,7 @@ describe("buildEstimate", () => {
     s.rooms[0].surfaces.floor.materialId = "microcement";
     const e = buildEstimate(s);
     expect(e.hasUnknownCost).toBe(true);
-    expect(e.total).toBe(5345); // стіни, стеля й плінтус
+    expect(e.total).toBe(6280); // стіни, стеля й плінтус
   });
 });
 
@@ -70,7 +70,7 @@ describe("кілька кімнат", () => {
     const e = buildEstimate(s);
     expect(e.materials).toHaveLength(8);
     expect(e.rooms.map((r) => [r.name, r.area])).toEqual([["Студія", 35], ["Друга", 35]]);
-    expect(e.total).toBe(20393 + e.rooms[1].total);
+    expect(e.total).toBe(27700 + e.rooms[1].total);
     const csv = toCsv("x", e);
     expect(csv).toContain("Кімната;Поверхня;Матеріал");
     expect(csv).toContain("Друга;Підлога;");

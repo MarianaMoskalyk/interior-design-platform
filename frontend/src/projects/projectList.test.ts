@@ -43,7 +43,7 @@ it("рахує вартість, а для порожньої чи пошкод�
   });
   const living = TEMPLATES.find((t) => t.id === "living")!;
   // Ті самі числа, що й у редакторі: 1860 + 855 + 11704 + плінтус 1665.
-  expect(toCard(dto(living.build())).cost).toBe(16084);
+  expect(toCard(dto(living.build())).cost).toBe(22075);
   expect(toCard(dto(TEMPLATES[0].build())).cost).toBeNull();
   expect(toCard(dto({}))).toMatchObject({ scene: null, cost: null });
 });
