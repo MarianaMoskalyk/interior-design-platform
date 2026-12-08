@@ -18,7 +18,7 @@ export const SHORTCUTS: [keys: string, action: string][] = [
   ["V / M / T", "Вибір / рух / поворот"],
   ["L", "Лінійка (на плані)"],
   ["D", "Малювати стіни по точках"],
-  ["Enter / Backspace", "Під час малювання: замкнути кімнату / прибрати кут"],
+  ["Enter / Backspace", "Під час малювання: готово / прибрати кут"],
   ["S", "Увімкнути або вимкнути прилипання"],
   ["Shift під час руху", "Тимчасово без прилипання"],
   ["2 / 3", "2D-план / 3D"],
@@ -130,8 +130,7 @@ export function useShortcuts(
         }
         if (e.code === "Escape") {
           done();
-          if (s.draft.length) s.cancelDraw();
-          else s.setTool("select");
+          s.setTool("select"); // і прибирає намальовані точки
           return;
         }
       }

@@ -48,7 +48,7 @@ export default function Toolbar({ view }: { view: ViewMode }) {
       </IconButton>
       {plan ? (
         <>
-          <IconButton label="Малювати стіни (D)" active={current === "draw"} onClick={() => setTool("draw")}>
+          <IconButton label="Малювати стіни (D)" active={current === "draw"} onClick={() => setTool(current === "draw" ? "select" : "draw")}>
             <PenLine size={18} />
           </IconButton>
           <IconButton label="Лінійка (L)" active={current === "measure"} onClick={() => setTool("measure")}>

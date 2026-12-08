@@ -65,6 +65,14 @@ export function draftOutline(draft: Point[]): Point[] | null {
   return signedArea(pts) < 0 ? [...pts].reverse() : pts;
 }
 
+/** Одна стіна: рівно дві різні точки. */
+export function draftLine(draft: Point[]): [Point, Point] | null {
+  const pts = draft.filter(
+    (p, i) => i === 0 || Math.hypot(p.x - draft[i - 1].x, p.y - draft[i - 1].y) >= 0.5,
+  );
+  return pts.length === 2 ? [pts[0], pts[1]] : null;
+}
+
 /** Назва нової кімнати, якої ще немає серед кімнат. */
 export function nextRoomName(names: string[]) {
   let n = names.length + 1;

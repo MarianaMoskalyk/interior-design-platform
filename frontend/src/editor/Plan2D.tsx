@@ -83,6 +83,53 @@ function CalibrateDialog({
   );
 }
 
+/** Підказка й кнопки, поки малюють: щоб було видно, як закінчити. */
+function DrawPanel({ onDone }: { onDone: () => void }) {
+  const count = useRoomStore((s) => s.draft.length);
+  const finishDraw = useRoomStore((s) => s.finishDraw);
+  const undoPoint = useRoomStore((s) => s.undoPoint);
+  const setTool = useRoomStore((s) => s.setTool);
+  const hint =
+    count === 0
+      ? "Клацніть, де почати. Дві точки — одна стіна, що ділить кімнату; три й більше кутів — нова кімната."
+      : count === 1
+      ? "Клацніть другий кінець стіни або наступний кут кімнати."
+      : count === 2
+      ? "«Готово» — провести одну стіну. Або клацайте далі кути кімнати."
+      : "Замкніть кімнату кліком по першому куту або натисніть «Готово».";
+  return (
+    <div
+      role="toolbar"
+      aria-label="Малювання стін"
+      className="absolute top-9 right-3 z-10 w-[min(360px,calc(100%-60px))] rounded-panel border border-line bg-surface/95 p-2.5 shadow-lg"
+    >
+      <p className="mb-2 text-[12px] leading-snug text-ink-2">{hint}</p>
+      <div className="flex flex-wrap gap-1.5">
+        <Button
+          variant="primary"
+          className="h-8"
+          disabled={count < 2}
+          onClick={() => {
+            if (finishDraw()) onDone();
+          }}
+        >
+          Готово
+        </Button>
+        <Button className="h-8" disabled={count === 0} onClick={undoPoint}>
+          Прибрати кут
+        </Button>
+        <Button className="h-8" onClick={() => setTool("select")}>
+          {count ? "Скасувати" : "Вийти"}
+        </Button>
+      </div>
+      <p className="mt-2 text-[11px] text-ink-2">
+        Enter чи права кнопка — готово, Backspace — прибрати кут, Esc — вийти,
+        Shift — без прилипання.
+      </p>
+    </div>
+  );
+}
+
 /** Кімната, яку малюють: кути, стіни з довжинами й стіна до вказівника. */
 function DraftLayer({ hover, scale }: { hover: Point | null; scale: number }) {
   const draft = useRoomStore((s) => s.draft);
@@ -913,8 +960,9 @@ export default function Plan2D() {
       const { draft, drawPoint, finishDraw } = useRoomStore.getState();
       const p = drawAt(e);
       const last = draft[draft.length - 1];
-      // Клік по першому куту або вдруге в ту саму точку замикає контур.
-      if (closesDraft(p, draft) || (last && draft.length >= 3 && closesDraft(p, [last, ...draft]))) {
+      // Клік по першому куту або вдруге в ту саму точку закінчує малювання:
+      // дві точки — одна стіна, більше — кімната.
+      if (closesDraft(p, draft) || (last && draft.length >= 2 && Math.hypot(p.x - last.x, p.y - last.y) < 0.5)) {
         if (finishDraw()) setHover(null);
       } else if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.5) drawPoint(p);
       return;
@@ -1028,6 +1076,15 @@ export default function Plan2D() {
         onPointerUp={onUp}
         onPointerCancel={onUp}
         onDoubleClick={onDouble}
+        onContextMenu={(e) => {
+          if (!drawing) return;
+          // Права кнопка закінчує малювання, а без точок — виходить із нього.
+          e.preventDefault();
+          const s = useRoomStore.getState();
+          if (s.draft.length >= 2) {
+            if (s.finishDraw()) setHover(null);
+          } else s.setTool("select");
+        }}
         onDragOver={allowItemDrop}
         onDrop={onDrop}
       >
@@ -1190,13 +1247,12 @@ export default function Plan2D() {
         )}
       </svg>
 
-      <p className="absolute top-9 right-3 px-2.5 py-1 rounded-lg bg-surface/95 border border-line text-[12px] text-ink-2 pointer-events-none">
+      {drawing && <DrawPanel onDone={() => setHover(null)} />}
+      <p className={`${drawing ? "hidden" : ""} absolute top-9 right-3 px-2.5 py-1 rounded-lg bg-surface/95 border border-line text-[12px] text-ink-2 pointer-events-none`}>
         {calibrating
           ? "Клацніть два кінці відомого розміру на підкладці, наприклад краї стіни з підписаною довжиною. Esc — вийти."
           : movingUnderlay
           ? "Тягніть мишею, щоб сумістити підкладку з планом. Esc — готово."
-          : drawing
-          ? "Клацайте кути по черзі. Замкнути — клік по першому куту або Enter. Backspace — прибрати кут, Esc — скасувати, Shift — без прилипання."
           : measuring
           ? "Проведіть мишею від точки до точки. Shift — рівна лінія."
           : `Площа підлоги ${num2(rooms.reduce((sum, r) => sum + roomArea(r), 0))} м²`}

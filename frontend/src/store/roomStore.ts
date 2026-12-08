@@ -23,7 +23,8 @@ import type {
 } from "../editor/geometry";
 import { edgeOf, innerPoint } from "../editor/polygon";
 import type { Point } from "../editor/polygon";
-import { draftOutline, nextRoomName } from "../editor/drawWalls";
+import { draftLine, draftOutline, nextRoomName } from "../editor/drawWalls";
+import { splitRoom } from "../editor/splitRoom";
 import * as edit from "../editor/roomEdit";
 import type { Edited, Layout } from "../editor/roomEdit";
 import { DEFAULT_COATS, FULL_WORK } from "../calc/estimate";
@@ -485,8 +486,27 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     const { draft, rooms, editRooms, activeFloorId: floor } = get();
     const points = draftOutline(draft);
     if (!points) {
-      set({ notice: "Позначте щонайменше 3 кути кімнати" });
-      return false;
+      const line = draftLine(draft);
+      if (!line) {
+        set({ notice: "Позначте два кінці стіни або щонайменше 3 кути кімнати" });
+        return false;
+      }
+      // Дві точки — одна стіна: ділить кімнату, через яку проходить.
+      let made = "";
+      const ok = editRooms((layout) =>
+        splitRoom(layout, line[0], line[1], (from, pts) => {
+          made = crypto.randomUUID();
+          return {
+            ...from,
+            id: made,
+            name: nextRoomName(rooms.map((r) => r.name)),
+            points: pts,
+            surfaces: structuredClone(from.surfaces),
+          };
+        }),
+      );
+      if (ok) set({ draft: [], activeRoomId: made, part: null, selectedId: null, tool: "select" });
+      return ok;
     }
     const id = crypto.randomUUID();
     const room: Room = {
