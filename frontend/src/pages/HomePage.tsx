@@ -1,27 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import "@fontsource-variable/manrope";
-import { parseProject } from "../api/projectData";
-import { FINISHES } from "../calc/estimate";
-import {
-  MEASURE_LABELS,
-  SURFACE_LABELS,
-  UNIT_LABELS,
-} from "../editor/catalogData";
-import { num, num2, uah2 } from "../editor/format";
-import { estimateScene, findMaterial } from "../editor/useEstimate";
-import RoomImage from "../projects/RoomImage";
-import { TEMPLATES } from "../projects/templates";
 import { useAuth } from "../store/auth";
-import { loadCatalog } from "../store/catalog";
-import { Segmented } from "../ui";
 import { NAV } from "../landing/content";
 import type { SectionId } from "../landing/content";
 import Header from "../landing/Header";
 import Hero from "../landing/Hero";
 import StartLink from "../landing/StartLink";
-
-const DEMO = TEMPLATES.filter((t) => t.id !== "empty");
+import TemplatesCarousel from "../landing/TemplatesCarousel";
 
 const STEPS = [
   {
@@ -37,108 +23,6 @@ const STEPS = [
     text: "Виберіть матеріали. Площа, кількість і вартість рахуються одразу.",
   },
 ];
-
-/** Приклад кімнати зі справжнім розрахунком. */
-function Demo() {
-  const [id, setId] = useState(DEMO[0].id);
-  // Спершу вбудовані ціни, а після відповіді сервера — актуальні.
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let active = true;
-    void loadCatalog().then((ok) => active && ok && setVersion(1));
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const rooms = useMemo(
-    () =>
-      DEMO.map((t) => {
-        const scene = parseProject(t.build());
-        // У шаблонах одна кімната.
-        const first = scene && estimateScene(scene).rooms[0];
-        return { id: t.id, scene, first };
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [version],
-  );
-  const { scene, first } = rooms.find((r) => r.id === id)!;
-
-  return (
-    <section
-      aria-label="Приклад розрахунку"
-      className="rounded-panel border border-line bg-surface overflow-hidden"
-    >
-      <Segmented
-        label="Приклад кімнати"
-        value={id}
-        onChange={setId}
-        options={DEMO.map((t) => ({ value: t.id, label: t.title }))}
-        className="m-3"
-      />
-      <RoomImage
-        cacheKey={`home:${id}:${version}`}
-        scene={scene}
-        scale={2}
-        className="w-full aspect-[3/2]"
-      />
-      {first && (
-        <div className="p-4" aria-live="polite">
-          <table className="w-full text-[13px] tabular-nums">
-            <thead className="sr-only">
-              <tr>
-                <th>Поверхня</th>
-                <th>Площа</th>
-                <th>Кількість</th>
-                <th>Вартість</th>
-              </tr>
-            </thead>
-            <tbody>
-              {FINISHES.filter(
-                (s) => s !== "tile" || first.estimate.surfaces.tile.area > 0,
-              ).map((s) => {
-                const e = first.estimate.surfaces[s];
-                const m = findMaterial(first.room.surfaces[s].materialId);
-                return (
-                  <tr key={s} className="border-b border-line">
-                    <th className="py-2 text-left font-medium">
-                      {SURFACE_LABELS[s]}
-                    </th>
-                    <td className="py-2 pl-2 text-right text-ink-2">
-                      {num2(e.area)} {MEASURE_LABELS[s]}
-                    </td>
-                    <td className="py-2 pl-2 text-right text-ink-2">
-                      {m && e.quantity !== null
-                        ? `${num(e.quantity)} ${UNIT_LABELS[m.unit]}`
-                        : "—"}
-                    </td>
-                    <td className="py-2 pl-2 text-right">
-                      {e.cost === null ? "—" : uah2(e.cost)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="mt-3 flex items-baseline justify-between gap-2 font-semibold text-accent-strong">
-            <span className="text-[14px]">
-              {first.estimate.hasUnknownCost
-                ? "Разом, без невідомих цін"
-                : "Матеріали разом"}
-            </span>
-            <span className="text-[20px] tabular-nums whitespace-nowrap">
-              {uah2(first.estimate.total)}
-            </span>
-          </p>
-          <p className="mt-1 text-[12px] text-ink-2">
-            Орієнтовно: лише оздоблення, без меблів і робіт. Запас 10 %
-            враховано.
-          </p>
-        </div>
-      )}
-    </section>
-  );
-}
 
 export default function HomePage() {
   const status = useAuth((s) => s.status);
@@ -208,15 +92,22 @@ export default function HomePage() {
           </ol>
         </section>
 
-        <section id="templates" className="scroll-mt-20 bg-canvas">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-12 lg:py-16 grid gap-8 lg:grid-cols-[1fr_1.1fr] items-center">
-            <div>
-              <h2 className="text-[24px] sm:text-[28px] font-bold">Почніть із шаблону</h2>
-              <p className="mt-3 max-w-[460px] text-[16px] leading-relaxed text-ink-2">
+        <section
+          id="templates"
+          className="relative scroll-mt-20 overflow-hidden bg-gradient-to-b from-lp-bg to-lp-bg-2"
+        >
+          <div aria-hidden className="pointer-events-none absolute -left-32 top-10 size-[420px] rounded-full bg-lp-accent/15 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -right-24 bottom-0 size-[380px] rounded-full bg-white/70 blur-3xl" />
+          <div className="relative max-w-[1200px] mx-auto px-4 sm:px-8 py-14 lg:py-20">
+            <div className="mb-10 text-center">
+              <h2 className="font-display text-[28px] sm:text-[36px] font-extrabold tracking-tight text-lp-heading">
+                Почніть із шаблону
+              </h2>
+              <p className="mx-auto mt-3 max-w-[520px] text-[16px] leading-relaxed text-lp-text">
                 Виберіть готову кімнату: площа, кількість і вартість матеріалів рахуються одразу.
               </p>
             </div>
-            <Demo />
+            <TemplatesCarousel signedIn={signedIn} />
           </div>
         </section>
 
