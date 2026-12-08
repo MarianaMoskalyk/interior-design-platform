@@ -171,8 +171,8 @@ function UseLink({ id, signedIn }: { id: string; signedIn: boolean | null }) {
 
 const glass =
   "border border-white/70 bg-white/55 backdrop-blur-xl shadow-lp";
-/** Картки стоять одна за одною, тож вони щільніші за інше скло. */
-const card = "border border-white/80 bg-white/80 backdrop-blur-xl shadow-lp";
+/** Картки стоять одна за одною, тож непрозорі: задні не просвічують. */
+const card = "border border-white bg-white shadow-lp";
 
 /** Карусель шаблонів у 3D-перспективі: центральна картка й нахилені сусідні. */
 export default function TemplatesCarousel({
@@ -235,12 +235,15 @@ export default function TemplatesCarousel({
           const a = Math.abs(d);
           const hidden = a > reach;
           const active = d === 0;
-          const transform = [
-            `translateX(${-50 + d * shift}%)`,
-            `translateZ(${-a * 140}px)`,
-            `rotateY(${-Math.sign(d) * Math.min(a, 2) * 22}deg)`,
-            `scale(${1 - a * 0.08})`,
-          ].join(" ");
+          // Центральна картка без 3D-перетворень, щоб текст лишався чітким.
+          const transform = active
+            ? "translateX(-50%)"
+            : [
+                `translateX(${-50 + d * shift}%)`,
+                `translateZ(${-a * 140}px)`,
+                `rotateY(${-Math.sign(d) * Math.min(a, 2) * 22}deg)`,
+                `scale(${1 - a * 0.08})`,
+              ].join(" ");
           return (
             <article
               key={t.id}
@@ -252,7 +255,7 @@ export default function TemplatesCarousel({
               style={{
                 transform,
                 zIndex: 10 - a,
-                opacity: hidden ? 0 : active ? 1 : 0.85 - a * 0.15,
+                opacity: hidden ? 0 : 1,
                 visibility: hidden ? "hidden" : undefined,
               }}
               className={`absolute left-1/2 top-0 w-[min(80vw,420px)] lg:w-[460px] rounded-lp-lg p-2.5 ${card} transition-[transform,opacity] duration-500 ease-out motion-reduce:transition-none`}
@@ -308,7 +311,8 @@ export default function TemplatesCarousel({
                   tabIndex={-1}
                   aria-hidden
                   onClick={() => go(i)}
-                  className="absolute inset-0 cursor-pointer rounded-lp-lg"
+                  style={{ opacity: Math.min(a, 2) * 0.28 }}
+                  className="absolute inset-0 cursor-pointer rounded-lp-lg bg-lp-bg-2"
                 />
               )}
             </article>
