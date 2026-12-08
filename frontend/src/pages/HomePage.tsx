@@ -220,22 +220,18 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section id="pricing" className="scroll-mt-20 bg-accent-soft">
+        <section className="bg-accent-soft">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div>
-              <h2 className="text-[22px] sm:text-[26px] font-bold">
-                Почніть із порожньої кімнати або готового шаблону
-              </h2>
-              <p className="mt-1 text-[15px] text-ink-2">Усі можливості — безкоштовно.</p>
-            </div>
+            <h2 className="text-[22px] sm:text-[26px] font-bold">
+              Почніть із порожньої кімнати або готового шаблону
+            </h2>
             <StartLink signedIn={signedIn} size="sm" />
           </div>
         </section>
       </main>
 
       <footer
-        id="contacts"
-        className="scroll-mt-20 max-w-[1200px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] text-ink-2"
+        className="max-w-[1200px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] text-ink-2"
       >
         <span>RoomPlan AI — дипломний проєкт. Розрахунки орієнтовні.</span>
         <Link to="/help" className="text-accent-strong underline">

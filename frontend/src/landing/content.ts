@@ -17,15 +17,13 @@ export const PREVIEW = {
 /** Відео для «Дивитись відео»: покладіть файл у frontend/public/media/demo.mp4. */
 export const DEMO_VIDEO = `${import.meta.env.BASE_URL}media/demo.mp4`;
 
-export type SectionId = "top" | "features" | "about" | "templates" | "pricing" | "contacts";
+export type SectionId = "top" | "features" | "about" | "templates";
 
 export const NAV: { id: SectionId; label: string }[] = [
   { id: "top", label: "Головна" },
   { id: "features", label: "Можливості" },
   { id: "about", label: "Про нас" },
   { id: "templates", label: "Шаблони" },
-  { id: "pricing", label: "Тарифи" },
-  { id: "contacts", label: "Контакти" },
 ];
 
 export const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
