@@ -18,6 +18,7 @@ const EditorPage = lazy(() => import("./editor/EditorPage"));
 const DrawingsPage = lazy(() => import("./drawings/DrawingsPage"));
 const StagesPage = lazy(() => import("./stages/StagesPage"));
 const ComparePage = lazy(() => import("./compare/ComparePage"));
+const PlannerPage = lazy(() => import("./landing/PlannerPage"));
 
 function OldEditorRedirect() {
   const { projectId = "new" } = useParams();
@@ -73,6 +74,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/planner" element={<RequireAuth><PlannerPage /></RequireAuth>} />
           <Route path="/dashboard" element={<RequireAuth><ProjectsPage /></RequireAuth>} />
           <Route path="/projects/:id" element={<RequireAuth><EditorPage /></RequireAuth>} />
           <Route path="/estimate/:id?" element={<RequireAuth><EstimatePage /></RequireAuth>} />

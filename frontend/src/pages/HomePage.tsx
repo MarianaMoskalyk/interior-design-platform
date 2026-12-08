@@ -1,14 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  Box,
-  Calculator,
-  Save,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import "@fontsource-variable/manrope";
 import { parseProject } from "../api/projectData";
 import { FINISHES } from "../calc/estimate";
 import {
@@ -22,7 +14,12 @@ import RoomImage from "../projects/RoomImage";
 import { TEMPLATES } from "../projects/templates";
 import { useAuth } from "../store/auth";
 import { loadCatalog } from "../store/catalog";
-import { Logo, Segmented } from "../ui";
+import { Segmented } from "../ui";
+import { NAV } from "../landing/content";
+import type { SectionId } from "../landing/content";
+import Header from "../landing/Header";
+import Hero from "../landing/Hero";
+import StartLink from "../landing/StartLink";
 
 const DEMO = TEMPLATES.filter((t) => t.id !== "empty");
 
@@ -40,32 +37,6 @@ const STEPS = [
     text: "Виберіть матеріали. Площа, кількість і вартість рахуються одразу.",
   },
 ];
-
-const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
-  {
-    icon: Box,
-    title: "План і 3D разом",
-    text: "Працюйте у браузері й перемикайтеся між планом згори та 3D.",
-  },
-  {
-    icon: Calculator,
-    title: "Розрахунок матеріалів",
-    text: "Двері й вікна віднімаються від стін, а запас 10 % додається сам.",
-  },
-  {
-    icon: Sparkles,
-    title: "AI-порадник",
-    text: "Запитайте про стиль, кольори чи розстановку саме вашої кімнати.",
-  },
-  {
-    icon: Save,
-    title: "Збережені проєкти",
-    text: "Проєкти зберігаються у вашому акаунті, тож їх легко продовжити.",
-  },
-];
-
-const PRIMARY =
-  "inline-flex items-center justify-center gap-2.5 rounded-control bg-accent-strong text-white font-semibold whitespace-nowrap transition hover:brightness-110";
 
 /** Приклад кімнати зі справжнім розрахунком. */
 function Demo() {
@@ -171,83 +142,51 @@ function Demo() {
 
 export default function HomePage() {
   const status = useAuth((s) => s.status);
-  const isAdmin = useAuth((s) => s.user?.role === "admin");
-  const signedIn = status === "user";
+  const signedIn = status === "loading" ? null : status === "user";
+  const page = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [active, setActive] = useState<SectionId>("top");
 
-  const start = (className: string) =>
-    signedIn ? (
-      <Link to="/dashboard" className={`${PRIMARY} ${className}`}>
-        До моїх проєктів <ArrowRight size={18} />
-      </Link>
-    ) : (
-      <Link
-        to="/login"
-        state={{ mode: "register" }}
-        className={`${PRIMARY} ${className}`}
-      >
-        Створити проєкт <ArrowRight size={18} />
-      </Link>
+  // Активний пункт меню — розділ, що зараз у верхній частині екрана.
+  useEffect(() => {
+    const root = page.current;
+    if (!root) return;
+    const seen = new Map<SectionId, boolean>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) seen.set(e.target.id as SectionId, e.isIntersecting);
+        const first = NAV.findLast((n) => seen.get(n.id));
+        if (first) setActive(first.id);
+      },
+      { root, rootMargin: "-30% 0px -60% 0px" },
     );
+    for (const n of NAV) {
+      const el = document.getElementById(n.id);
+      if (el) io.observe(el);
+    }
+    return () => io.disconnect();
+  }, []);
+
+  const navigate = (id: SectionId) => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior = reduce ? "auto" : "smooth";
+    if (id === "top") page.current?.scrollTo({ top: 0, behavior });
+    else document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
+    setActive(id);
+  };
 
   return (
-    <div className="h-full overflow-y-auto bg-surface text-ink font-sans">
-      <header className="sticky top-0 z-10 border-b border-line bg-surface">
-        <div className="max-w-[1200px] mx-auto h-16 px-4 sm:px-8 flex items-center gap-2 sm:gap-3">
-          <Link to="/" className="mr-auto text-[16px] sm:text-[17px] font-bold">
-            <Logo />
-          </Link>
-          {signedIn ? (
-            <>
-              {isAdmin && (
-                <Link
-                  to="/admin"
-                  aria-label="Адмін-панель"
-                  className="h-10 px-3 flex items-center gap-2 rounded-control text-[14px] text-ink-2 hover:bg-canvas"
-                >
-                  <ShieldCheck size={18} />
-                  <span className="hidden sm:inline">Адмін-панель</span>
-                </Link>
-              )}
-              <Link
-                to="/dashboard"
-                className="h-10 px-4 flex items-center rounded-control border border-line text-[14px] font-medium hover:border-accent-line hover:bg-accent-soft"
-              >
-                Мої проєкти
-              </Link>
-            </>
-          ) : (
-            // Поки невідомо, чи є вхід, кнопку ховаємо, щоб вона не блимала.
-            <span className={status === "loading" ? "invisible" : "flex gap-2"}>
-              <Link
-                to="/login"
-                state={{ mode: "login" }}
-                className="h-10 px-4 flex items-center rounded-control border border-line text-[14px] font-medium hover:border-accent-line hover:bg-accent-soft"
-              >
-                Увійти
-              </Link>
-            </span>
-          )}
-        </div>
-      </header>
+    <div
+      ref={page}
+      onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}
+      className="h-full overflow-y-auto bg-surface text-ink font-sans"
+    >
+      <Header active={active} scrolled={scrolled} onNavigate={navigate} signedIn={signedIn} />
 
       <main>
-        <section className="bg-canvas">
-          <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-10 lg:py-16 grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-14 items-center">
-            <div>
-              <h1 className="text-[34px] sm:text-[44px] lg:text-[50px] font-bold leading-[1.12] tracking-tight text-balance">
-                Спроєктуйте кімнату й дізнайтеся ціну ремонту
-              </h1>
-              <p className="mt-5 max-w-[480px] text-[16px] sm:text-[17px] leading-relaxed text-ink-2">
-                Розставте меблі у 3D, виберіть матеріали — і одразу побачите,
-                скільки їх купити та скільки це коштує.
-              </p>
-              {start("mt-7 h-12 px-6 text-[15px] w-full sm:w-auto")}
-            </div>
-            <Demo />
-          </div>
-        </section>
+        <Hero signedIn={signedIn} />
 
-        <section className="max-w-[1200px] mx-auto px-4 sm:px-8 py-12 lg:py-16">
+        <section id="about" className="scroll-mt-20 max-w-[1200px] mx-auto px-4 sm:px-8 py-12 lg:py-16">
           <h2 className="mb-8 text-[24px] sm:text-[28px] font-bold">
             Як це працює
           </h2>
@@ -269,36 +208,35 @@ export default function HomePage() {
           </ol>
         </section>
 
-        <section className="max-w-[1200px] mx-auto px-4 sm:px-8 pb-12 lg:pb-16">
-          <h2 className="mb-6 text-[24px] sm:text-[28px] font-bold">
-            Що є в редакторі
-          </h2>
-          <ul className="grid gap-x-12 md:grid-cols-2">
-            {FEATURES.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="py-5 flex gap-4 border-t border-line">
-                <Icon size={24} className="shrink-0 mt-0.5 text-accent" />
-                <div>
-                  <h3 className="mb-1 text-[16px] font-semibold">{title}</h3>
-                  <p className="text-[15px] leading-relaxed text-ink-2">
-                    {text}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
+        <section id="templates" className="scroll-mt-20 bg-canvas">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-12 lg:py-16 grid gap-8 lg:grid-cols-[1fr_1.1fr] items-center">
+            <div>
+              <h2 className="text-[24px] sm:text-[28px] font-bold">Почніть із шаблону</h2>
+              <p className="mt-3 max-w-[460px] text-[16px] leading-relaxed text-ink-2">
+                Виберіть готову кімнату: площа, кількість і вартість матеріалів рахуються одразу.
+              </p>
+            </div>
+            <Demo />
+          </div>
         </section>
 
-        <section className="bg-accent-soft">
+        <section id="pricing" className="scroll-mt-20 bg-accent-soft">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <h2 className="text-[22px] sm:text-[26px] font-bold">
-              Почніть із порожньої кімнати або готового шаблону
-            </h2>
-            {start("h-12 px-6 text-[15px] shrink-0")}
+            <div>
+              <h2 className="text-[22px] sm:text-[26px] font-bold">
+                Почніть із порожньої кімнати або готового шаблону
+              </h2>
+              <p className="mt-1 text-[15px] text-ink-2">Усі можливості — безкоштовно.</p>
+            </div>
+            <StartLink signedIn={signedIn} size="sm" />
           </div>
         </section>
       </main>
 
-      <footer className="max-w-[1200px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] text-ink-2">
+      <footer
+        id="contacts"
+        className="scroll-mt-20 max-w-[1200px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap justify-between gap-x-6 gap-y-2 text-[13px] text-ink-2"
+      >
         <span>RoomPlan AI — дипломний проєкт. Розрахунки орієнтовні.</span>
         <Link to="/help" className="text-accent-strong underline">
           Довідка

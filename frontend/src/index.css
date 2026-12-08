@@ -26,6 +26,35 @@
 
   --radius-control: 10px;
   --radius-panel: 14px;
+
+  /* Головна сторінка (лендинг): світла бузково-блакитна палітра. */
+  --font-display: "Manrope Variable", "Segoe UI Variable Text", "Segoe UI",
+    system-ui, sans-serif;
+  --color-lp-bg: #eef0ff;
+  --color-lp-bg-2: #dde2ff;
+  --color-lp-accent: #4f6bed; /* білий текст на ньому — 4,5:1 */
+  --color-lp-accent-strong: #3f58d6;
+  --color-lp-accent-soft: #e3e7ff;
+  --color-lp-heading: #1e2a78;
+  --color-lp-text: #3d4a8a; /* 7:1 на фоні лендингу */
+  --color-lp-line: #d5daf7;
+  --radius-lp-sm: 16px;
+  --radius-lp: 22px;
+  --radius-lp-lg: 28px;
+  --shadow-lp: 0 20px 50px -24px rgb(30 42 120 / 0.35);
+  --shadow-lp-sm: 0 8px 24px -14px rgb(30 42 120 / 0.35);
+
+  --animate-rise: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 @layer base {
