@@ -173,3 +173,12 @@ model Comment {
   @@index([project_id])
   @@map("comments")
 }
+
+/// Завантажена адміністратором 3D-модель (.glb); у каталозі model_url = model://<id>
+model CatalogModel {
+  id         String   @id @default(uuid())
+  data       Bytes
+  created_at DateTime @default(now())
+
+  @@map("catalog_models")
+}

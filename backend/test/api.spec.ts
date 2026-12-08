@@ -778,6 +778,7 @@ describe('адміністратор', () => {
   afterEach(async () => {
     await prisma.project.deleteMany();
     await prisma.catalogItem.deleteMany({ where: { name: item.name } });
+    await prisma.catalogModel.deleteMany();
     await prisma.material.deleteMany({ where: { name: material.name } });
   });
   const find = async (path: string, id: string) =>
@@ -843,6 +844,76 @@ describe('адміністратор', () => {
       .post(`/api/admin/${path}`)
       .send({ ...(data as object), ...(bad as object) })
       .expect(400);
+  });
+
+  /** Найменший правильний .glb: лише заголовок і порожній JSON. */
+  const glb = () => {
+    const json = Buffer.from('{"asset":{"version":"2.0"}}  ');
+    const head = Buffer.alloc(20);
+    head.write('glTF', 0, 'ascii');
+    head.writeUInt32LE(2, 4);
+    head.writeUInt32LE(20 + json.length, 8);
+    head.writeUInt32LE(json.length, 12);
+    head.write('JSON', 16, 'ascii');
+    return Buffer.concat([head, json]);
+  };
+  const PHOTO = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
+
+  it('приймає фото й завантажену модель і віддає файл', async () => {
+    const file = glb();
+    const { body: up } = await http()
+      .post('/api/admin/models')
+      .send({ data: file.toString('base64') })
+      .expect(201);
+    expect(up.model_url).toMatch(/^model:\/\/[0-9a-f-]{36}$/);
+    const data = { ...item, model_url: up.model_url, icon_url: PHOTO };
+    const { id } = (await http().post('/api/admin/catalog-items').send(data).expect(201)).body;
+    expect(await find('catalog-items', id)).toMatchObject(data);
+
+    const modelId = up.model_url.slice('model://'.length);
+    const got = await anonymous()
+      .get(`/api/models/${modelId}`)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(got.headers['content-type']).toContain('model/gltf-binary');
+    expect(Buffer.compare(got.body as Buffer, file)).toBe(0);
+    await anonymous().get('/api/models/nope').expect(404);
+
+    // Модель, яку замінили, видаляється, коли їй уже понад годину.
+    await prisma.catalogModel.update({
+      where: { id: modelId },
+      data: { created_at: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+    });
+    await http().put(`/api/admin/catalog-items/${id}`).send(item).expect(200);
+    expect(await prisma.catalogModel.count({ where: { id: modelId } })).toBe(0);
+  });
+
+  it('відхиляє не .glb, чужі моделі й погані фото', async () => {
+    for (const data of ['', 'aGVsbG8gd29ybGQgaGVsbG8gd29ybGQ=', glb().subarray(0, 30).toString('base64')])
+      await http().post('/api/admin/models').send({ data }).expect(400);
+    const missing = 'model://00000000-0000-0000-0000-000000000000';
+    for (const bad of [
+      { model_url: missing },
+      { icon_url: 'data:image/svg+xml;base64,PHN2Zz4=' },
+      { icon_url: `data:image/png;base64,${'A'.repeat(400_000)}` },
+      { icon_url: 'https://example.com/a.png' },
+    ])
+      await http().post('/api/admin/catalog-items').send({ ...item, ...bad }).expect(400);
+    const { body: up } = await http()
+      .post('/api/admin/models')
+      .send({ data: glb().toString('base64') })
+      .expect(201);
+    await http()
+      .post('/api/admin/catalog-items')
+      .send({ ...item, category: 'door', width: 90, height: 210, model_url: up.model_url })
+      .expect(400);
+    await prisma.user.updateMany({ data: { role: 'user' } });
+    await http().post('/api/admin/models').send({ data: glb().toString('base64') }).expect(403);
   });
 
   it('закрита для звичайних користувачів і гостей', async () => {

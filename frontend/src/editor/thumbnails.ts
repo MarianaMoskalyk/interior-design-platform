@@ -3,10 +3,12 @@ import * as THREE from "three";
 import { archOf, catalog } from "../store/catalog";
 import { isOpeningCategory } from "./catalogData";
 import { furnitureGeometry, openingGeometry } from "./furnitureModels";
+import { useModelVersion } from "./uploadedModels";
 
 // Зображення карток каталогу малюємо один раз із тих самих 3D-моделей.
 let result: Record<string, string> | null = null;
 let renderedFor: typeof catalog.objects | null = null;
+let renderedVersion = -1;
 
 function render(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -52,17 +54,31 @@ function render(): Record<string, string> {
 /** source — поточний catalog.objects: після його зміни малюємо наново. */
 export function useThumbnails(source = catalog.objects) {
   const [thumbs, setThumbs] = useState(result ?? {});
+  // Прийшла завантажена модель — картки малюємо заново.
+  const version = useModelVersion((s) => s.version);
   useEffect(() => {
-    if (result && renderedFor === source) return;
+    const fresh = () =>
+      result && renderedFor === source && renderedVersion === version;
+    if (fresh()) return;
     // Даємо редактору спершу показатися.
     const timer = setTimeout(() => {
-      if (!result || renderedFor !== source) {
+      if (!fresh()) {
         result = render();
         renderedFor = source;
+        renderedVersion = version;
       }
-      setThumbs(result);
+      setThumbs(result!);
     }, 100);
     return () => clearTimeout(timer);
-  }, [source]);
-  return thumbs;
+  }, [source, version]);
+  // Фото від адміністратора важливіше за картинку з моделі.
+  return withPhotos(thumbs, source);
 }
+
+const withPhotos = (thumbs: Record<string, string>, items: { id: string; icon_url?: string | null }[]) => {
+  const photos = items.filter((i) => i.icon_url);
+  if (!photos.length) return thumbs;
+  const out = { ...thumbs };
+  for (const i of photos) out[i.id] = i.icon_url!;
+  return out;
+};

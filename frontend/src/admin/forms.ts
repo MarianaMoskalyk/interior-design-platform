@@ -11,6 +11,8 @@ import type {
   SurfaceType,
 } from "../editor/catalogData";
 import { parseModel } from "../store/catalog";
+import { uploadedId } from "../editor/uploadedModels";
+import { archShapeOf } from "../editor/arch";
 import type { Pattern } from "../store/textures";
 
 // Поля форм зберігаємо текстом; числа перевіряємо перед надсиланням.
@@ -22,6 +24,10 @@ export interface ItemForm {
   height: string;
   /** Порожньо — проста коробка. */
   model: string;
+  /** Завантажена модель model://…; порожньо — вбудована з model. */
+  upload: string;
+  /** Фото data:image/…; порожньо — картинка з 3D-моделі. */
+  photo: string;
 }
 
 export interface MaterialForm {
@@ -76,6 +82,8 @@ export const newItem = (): ItemForm => ({
   depth: "",
   height: "",
   model: "",
+  upload: "",
+  photo: "",
 });
 
 export const itemToForm = (i: CatalogItem): ItemForm => ({
@@ -85,6 +93,8 @@ export const itemToForm = (i: CatalogItem): ItemForm => ({
   depth: show(i.depth),
   height: show(i.height),
   model: parseModel(i.model_url) ?? "",
+  upload: uploadedId(i.model_url) ? i.model_url! : "",
+  photo: i.icon_url ?? "",
 });
 
 export const newMaterial = (): MaterialForm => ({
@@ -124,8 +134,13 @@ export function parseItemForm(f: ItemForm): Parsed<ItemForm> {
     width: size("width"),
     depth: size("depth"),
     height: size("height"),
-    model_url:
-      f.model && !isOpening(f.category) ? `procedural://${f.model}` : null,
+    // Арки теж мають модель: вона задає форму верху отвору.
+    model_url: isOpening(f.category)
+      ? archShapeOf(f.model) === "flat"
+        ? null
+        : `procedural://${f.model}`
+      : f.upload || (f.model ? `procedural://${f.model}` : null),
+    icon_url: f.photo || null,
   };
   return hasErrors(errors) ? { body: null, errors } : { body, errors: null };
 }

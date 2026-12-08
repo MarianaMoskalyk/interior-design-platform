@@ -28,6 +28,7 @@ import { IconButton } from "../ui";
 import { WALL_THICKNESS as T, flatGeometry, wallGeometry } from "./wallGeometry";
 import { furnitureGeometry, lampOf, openingGeometry } from "./furnitureModels";
 import { SceneLights } from "./SceneLights";
+import { useModelVersion } from "./uploadedModels";
 import { WalkControls } from "./WalkControls";
 import { SnapshotSource, downloadSnapshot } from "./snapshot";
 import { LowerFloors } from "./LowerFloors";
@@ -601,6 +602,10 @@ const SceneItem = memo(function SceneItem({
   gizmoRef,
 }: ObjectProps) {
   const [group, setGroup] = useState<THREE.Group | null>(null);
+  // Завантажена модель прийшла — малюємо її замість коробки.
+  const invalidate = useThree((s) => s.invalidate);
+  const version = useModelVersion((s) => s.version);
+  useEffect(() => invalidate(), [version, invalidate]);
   const tool = useRoomStore((s) => s.tool);
   const dragObject = useRoomStore((s) => s.dragObject);
   const rotateObject = useRoomStore((s) => s.rotateObject);

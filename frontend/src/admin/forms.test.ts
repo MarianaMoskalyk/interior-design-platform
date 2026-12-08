@@ -27,6 +27,7 @@ describe("форма об'єкта", () => {
       depth: 40,
       height: 45,
       model_url: "procedural://sofa",
+      icon_url: null,
     });
   });
 
@@ -36,6 +37,19 @@ describe("форма об'єкта", () => {
     expect(parseItemForm({ ...door, width: "20" }).errors).toHaveProperty(
       "width",
     );
+  });
+
+  it("арка зберігає форму, меблі — завантажену модель і фото", () => {
+    const arch = { ...ok, category: "opening" as const, width: "100", model: "arch-round" };
+    expect(parseItemForm(arch).body).toMatchObject({ model_url: "procedural://arch-round" });
+    const upload = "model://12345678-1234-1234-1234-123456789abc";
+    const photo = "data:image/webp;base64,AAAA";
+    expect(parseItemForm({ ...ok, model: "sofa", upload, photo }).body).toMatchObject({
+      model_url: upload,
+      icon_url: photo,
+    });
+    const item = { ...OBJECTS[0], model_url: upload, icon_url: photo };
+    expect(itemToForm(item)).toMatchObject({ upload, photo, model: "" });
   });
 
   it.each([

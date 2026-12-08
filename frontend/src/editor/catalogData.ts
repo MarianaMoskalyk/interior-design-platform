@@ -55,6 +55,8 @@ export interface CatalogItem {
   depth: number;
   height: number;
   model_url?: string | null;
+  /** Фото предмета (data:image/…); null — картинку малюємо з 3D-моделі. */
+  icon_url?: string | null;
 }
 
 export interface Material {

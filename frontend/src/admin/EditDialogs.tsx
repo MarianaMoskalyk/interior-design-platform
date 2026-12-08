@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { Box, ImagePlus, Plus, Upload, X } from "lucide-react";
 import { ApiError, api } from "../api/client";
 import { OBJECTS } from "../editor/catalogData";
 import type { CatalogItem, Material } from "../editor/catalogData";
@@ -22,7 +22,166 @@ import {
   parseItemForm,
   parseMaterialForm,
 } from "./forms";
-import type { Errors, Parsed } from "./forms";
+import type { Errors, ItemForm, Parsed } from "./forms";
+import { MODEL_MAX_MB, isGlb, shrinkPhoto, toBase64 } from "./files";
+import { measureModel } from "../editor/uploadedModels";
+
+const show = (n: number) => String(n).replace(".", ",");
+
+/** Фото для картки каталогу: зменшуємо в браузері й зберігаємо разом із предметом. */
+function PhotoField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (photo: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    try {
+      onChange(await shrinkPhoto(file));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не вдалося додати фото");
+    }
+  };
+  return (
+    <div>
+      <p className="mb-1 text-[12px] text-ink-2">Фото</p>
+      <div className="flex items-center gap-3">
+        <span className="size-16 shrink-0 grid place-items-center overflow-hidden rounded-control border border-line bg-canvas text-ink-3">
+          {value ? (
+            <img src={value} alt="Фото предмета" className="size-full object-contain" />
+          ) : (
+            <ImagePlus size={22} />
+          )}
+        </span>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => input.current?.click()}>
+            {value ? "Замінити" : "Додати фото"}
+          </Button>
+          {value && <Button onClick={() => onChange("")}>Прибрати</Button>}
+        </div>
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          aria-label="Файл фото"
+          className="hidden"
+          onChange={(e) => {
+            void pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {error ? (
+        <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>
+      ) : (
+        <p className="mt-1 text-[12px] text-ink-3">
+          Без фото картинку для каталогу намалює 3D-модель.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Власна 3D-модель .glb: вантажимо на сервер і беремо з неї розміри. */
+function ModelUpload({
+  form,
+  set,
+}: {
+  form: ItemForm;
+  set: (patch: Partial<ItemForm>) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    setNote(null);
+    if (file.size > MODEL_MAX_MB * 1024 * 1024) {
+      setError(`Модель завелика: до ${MODEL_MAX_MB} МБ`);
+      return;
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!isGlb(bytes)) {
+      setError("Потрібен файл .glb (glTF 2.0). Збережіть модель у цьому форматі");
+      return;
+    }
+    setBusy(true);
+    try {
+      const size = await measureModel(bytes.slice().buffer);
+      const { model_url } = await api<{ model_url: string }>(
+        "/admin/models",
+        "POST",
+        { data: toBase64(bytes) },
+        60_000,
+      );
+      const fits = (v: number) => v >= 1 && v <= 1000;
+      const sized = fits(size.width) && fits(size.depth) && fits(size.height);
+      set({
+        upload: model_url,
+        ...(sized
+          ? { width: show(size.width), depth: show(size.depth), height: show(size.height) }
+          : {}),
+      });
+      setNote(
+        sized
+          ? `Розміри взято з моделі: ${show(size.width)} × ${show(size.depth)} × ${show(size.height)} см. Їх можна змінити — модель розтягнеться.`
+          : "Модель завантажено. Розміри в ній незвичні, тому задайте їх самі.",
+      );
+    } catch (e) {
+      noteAuthError(e);
+      setError(
+        e instanceof ApiError ? e.message : "Не вдалося прочитати модель. Перевірте файл .glb",
+      );
+    }
+    setBusy(false);
+  };
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        {form.upload ? (
+          <>
+            <span className="inline-flex items-center gap-1.5 text-[13px] text-success">
+              <Box size={16} /> Власна модель завантажена
+            </span>
+            <Button disabled={busy} onClick={() => input.current?.click()}>Замінити</Button>
+            <Button disabled={busy} onClick={() => { set({ upload: "" }); setNote(null); }}>
+              Прибрати
+            </Button>
+          </>
+        ) : (
+          <Button disabled={busy} onClick={() => input.current?.click()}>
+            <Upload size={15} /> {busy ? "Завантаження…" : "Завантажити модель .glb"}
+          </Button>
+        )}
+        <input
+          ref={input}
+          type="file"
+          accept=".glb,model/gltf-binary"
+          aria-label="Файл моделі .glb"
+          className="hidden"
+          onChange={(e) => {
+            void pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
+      {note && <p role="status" className="mt-1 text-[12px] text-ink-2">{note}</p>}
+      {!error && !note && !form.upload && (
+        <p className="mt-1 text-[12px] text-ink-3">
+          Формат GLB до {MODEL_MAX_MB} МБ, наприклад із Blender чи SketchUp. Перед — у бік +Z.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function useForm<T extends object>(
   initial: T,
@@ -223,12 +382,21 @@ export function ItemDialog({
         <Field label="Висота" unit="см" value={form.height} error={errors.height} onChange={(height) => set({ height })} />
       </div>
       {!isOpening(form.category) && (
-        <Select
-          label="3D-модель"
-          value={form.model}
-          options={models}
-          onChange={(model) => set({ model })}
-        />
+        <>
+          <PhotoField value={form.photo} onChange={(photo) => set({ photo })} />
+          <div>
+            <Select
+              label="3D-модель"
+              value={form.upload ? "" : form.model}
+              options={form.upload ? [["", "Власна модель .glb"]] : models}
+              disabled={!!form.upload}
+              onChange={(model) => set({ model })}
+            />
+            <div className="mt-2">
+              <ModelUpload form={form} set={set} />
+            </div>
+          </div>
+        </>
       )}
       {value && (
         <p className="text-[12px] text-ink-2">

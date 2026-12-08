@@ -8,6 +8,7 @@ import {
 } from "../editor/catalogData";
 import type { CatalogItem, Material } from "../editor/catalogData";
 import type { Pattern } from "./textures";
+import { uploadedId } from "../editor/uploadedModels";
 
 export const PATTERNS: Pattern[] = [
   "planks",
@@ -54,9 +55,9 @@ export function modelOf(itemId: string): string {
     catalog.objects.find((o) => o.id === itemId) ??
     catalog.openings.find((o) => o.id === itemId);
   // Вбудовані предмети й видалені з каталогу малюємо за їхнім id.
-  return item?.model_url === undefined
-    ? itemId
-    : (parseModel(item.model_url) ?? "");
+  if (item?.model_url === undefined) return itemId;
+  const uploaded = uploadedId(item.model_url);
+  return uploaded ? `upload:${uploaded}` : (parseModel(item.model_url) ?? "");
 }
 
 /** Моделі, які висять на стіні, а не стоять на підлозі. */

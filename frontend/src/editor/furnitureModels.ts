@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { isDoubleDoor } from "./geometry";
 import type { OpeningKind } from "./geometry";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { uploadedGeometry } from "./uploadedModels";
 
 // Моделі будуються з простих тіл і зливаються в одну геометрію з кольорами
 // вершин: один об'єкт — один виклик малювання (важливо для 30 FPS).
@@ -459,6 +460,19 @@ function cached(key: string, build: () => Part[]) {
 /** Габарити в сантиметрах; однакові моделі поділяють одну геометрію. */
 export function furnitureGeometry(itemId: string, width: number, depth: number, height: number) {
   const model = modelOf(itemId);
+  if (model.startsWith("upload:")) {
+    const base = uploadedGeometry(model.slice("upload:".length));
+    // Поки модель вантажиться, на її місці проста коробка.
+    if (!base) return cached(`box:${width}:${depth}:${height}`, () => fallback(width / 100, depth / 100, height / 100));
+    const key = `${model}:${width}:${depth}:${height}`;
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const g = base.clone().scale(width / 100, height / 100, depth / 100);
+    g.computeBoundingSphere();
+    if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+    cache.set(key, g);
+    return g;
+  }
   return cached(`${model}:${width}:${depth}:${height}`, () =>
     (BUILDERS[model] ?? fallback)(width / 100, depth / 100, height / 100),
   );

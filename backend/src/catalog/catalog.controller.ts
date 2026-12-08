@@ -1,4 +1,12 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  Inject,
+  NotFoundException,
+  Param,
+  StreamableFile,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Controller()
@@ -16,6 +24,16 @@ export class CatalogController {
       depth: Number(r.depth),
       height: Number(r.height),
     }));
+  }
+
+  /** Файл моделі не змінюється: id нової версії інший, тож кешуємо назавжди. */
+  @Get('models/:id')
+  @Header('Content-Type', 'model/gltf-binary')
+  @Header('Cache-Control', 'public, max-age=31536000, immutable')
+  async model(@Param('id') id: string) {
+    const row = await this.prisma.catalogModel.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('Модель не знайдено');
+    return new StreamableFile(Buffer.from(row.data));
   }
 
   @Get('materials')
