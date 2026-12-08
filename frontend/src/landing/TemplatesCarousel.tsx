@@ -311,7 +311,7 @@ export default function TemplatesCarousel({
                   tabIndex={-1}
                   aria-hidden
                   onClick={() => go(i)}
-                  style={{ opacity: Math.min(a, 2) * 0.28 }}
+                  style={{ opacity: Math.min(a, 2) * 0.07 }}
                   className="absolute inset-0 cursor-pointer rounded-lp-lg bg-lp-bg-2"
                 />
               )}
