@@ -46,6 +46,10 @@ export function parseRegister(body: unknown) {
   return { name, email: email(body), password };
 }
 
+/** «Запам'ятати мене»: без поля сеанс зберігається, як і раніше. */
+export const parseRemember = (body: unknown) =>
+  (body as { remember?: unknown } | null | undefined)?.remember !== false;
+
 /** Поточний пароль, щоб підтвердити важливу дію. */
 export function parseCurrent(body: unknown) {
   const current = field(body, 'current');

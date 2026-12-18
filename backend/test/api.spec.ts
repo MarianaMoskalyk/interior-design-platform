@@ -670,6 +670,19 @@ describe('вхід', () => {
     await agent.get('/api/projects').expect(401);
   });
 
+  it('без «Запам’ятати мене» сеанс діє до закриття браузера', async () => {
+    const cookie = async (extra: object) =>
+      (
+        await anonymous()
+          .post('/api/auth/login')
+          .send({ ...ME, ...extra })
+          .expect(200)
+      ).headers['set-cookie'][0];
+    expect(await cookie({})).toMatch(/Max-Age/);
+    expect(await cookie({ remember: true })).toMatch(/Max-Age/);
+    expect(await cookie({ remember: false })).not.toMatch(/Max-Age|Expires/);
+  });
+
   it('однаково відповідає на хибний пароль і невідому пошту', async () => {
     const a = await anonymous()
       .post('/api/auth/login')

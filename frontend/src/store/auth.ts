@@ -26,8 +26,9 @@ export async function loadUser() {
   }
 }
 
-export async function login(email: string, password: string) {
-  const body = { email, password };
+/** remember: false — сеанс діє, доки не закриють браузер. */
+export async function login(email: string, password: string, remember: boolean) {
+  const body = { email, password, remember };
   setUser((await api<{ user: User }>("/auth/login", "POST", body)).user);
 }
 

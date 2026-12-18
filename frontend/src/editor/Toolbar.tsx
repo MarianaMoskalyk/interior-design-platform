@@ -41,7 +41,7 @@ export default function Toolbar({ view }: { view: ViewMode }) {
     <div
       role="toolbar"
       aria-label="Інструменти"
-      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 p-1.5 flex gap-1 rounded-panel bg-surface border border-line shadow-lg"
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-16px)] overflow-x-auto p-1.5 flex gap-1 rounded-panel bg-surface border border-line shadow-lg *:shrink-0"
     >
       <IconButton label="Вибір (V)" active={current === "select"} onClick={() => setTool("select")}>
         <MousePointer2 size={18} />
