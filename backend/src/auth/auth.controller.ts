@@ -19,6 +19,7 @@ import {
   parseName,
   parsePasswordChange,
   parseRegister,
+  parseRemember,
 } from './auth-input.js';
 import { AuthGuard, COOKIE, UserId, sessionToken } from './auth.guard.js';
 import { AuthService, SESSION_MS } from './auth.service.js';
@@ -56,7 +57,8 @@ export class AuthController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.start(res, await this.auth.login(parseLogin(body)));
+    const user = await this.auth.login(parseLogin(body));
+    return this.start(res, user, parseRemember(body));
   }
 
   @Post('logout')
@@ -95,10 +97,11 @@ export class AuthController {
     res.clearCookie(COOKIE, cookieOptions());
   }
 
-  private async start(res: Response, user: SessionUser) {
+  /** Без remember браузер забуде сеанс, коли його закриють. */
+  private async start(res: Response, user: SessionUser, remember = true) {
     res.cookie(COOKIE, await this.auth.token(user), {
       ...cookieOptions(),
-      maxAge: SESSION_MS,
+      ...(remember && { maxAge: SESSION_MS }),
     });
     return { user };
   }
