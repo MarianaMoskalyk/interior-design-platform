@@ -13,6 +13,9 @@ export function Warning({ children }: { children: string }) {
   );
 }
 
+/** Коли зібрано ціни з backend/prisma/seed-data.ts; оновлюйте разом із ними. */
+const PRICES_AS_OF = "кінець 2026 року";
+
 const TH = "py-2.5 px-3 font-medium text-ink-2";
 const TD = "py-3 px-3";
 const TABLE = "overflow-x-auto print:overflow-visible rounded-panel border border-line";
@@ -134,6 +137,10 @@ export function EstimateTables({ estimate: e }: { estimate: EstimateList }) {
         {labor
           ? "Робота — орієнтовні ставки за м² для регіону; меблі не враховано."
           : "Меблі й роботу не враховано."}
+      </p>
+      <p className="mt-1 text-[13px] text-ink-2">
+        Ціни матеріалів — середні роздрібні в Україні на {PRICES_AS_OF}, крім
+        позначених «ваша ціна». У магазинах вони можуть відрізнятися.
       </p>
 
       <Items title="Меблі та декор" rows={e.items} empty="Предметів ще немає." />
